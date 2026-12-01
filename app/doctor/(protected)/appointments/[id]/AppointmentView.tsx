@@ -5,9 +5,10 @@ import { useParams, useRouter } from 'next/navigation'
 import {
   ArrowLeft, FileText, CreditCard,
   CheckCircle2, Edit3, Save, Pill,
-  Download, Printer, Pencil, Eye, RefreshCw
+  Download, Printer, Pencil, Eye, RefreshCw, History
 } from 'lucide-react'
 import { ContactButtons } from '@/components/doctor/ContactButtons'
+import AppointmentHistoryList, { type HistoryAppointment } from '@/components/doctor/AppointmentHistoryList'
 import { WhatsAppIcon } from '@/components/ui/WhatsAppIcon'
 import { Alert } from '@/components/ui/Alert'
 import { formatDate, computeAge, durationLabel } from '@/lib/slots'
@@ -35,8 +36,8 @@ interface Appointment {
   payment?: { id: string; amount: string; mode: string; paidAt: string; notes?: string; receiptPdfPath?: string }
 }
 
-type Tab = 'notes' | 'prescription' | 'payment'
-const TABS: Tab[] = ['notes', 'prescription', 'payment']
+type Tab = 'notes' | 'prescription' | 'payment' | 'history'
+const TABS: Tab[] = ['notes', 'prescription', 'payment', 'history']
 
 /**
  * One visit: notes, prescription and payment. `canPrescribe` is the signed-in user's right to write prescriptions
@@ -86,6 +87,10 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
   // A saved prescription is shown read-only (preview, share again); Edit opens the form on purpose.
   const [rxEditing, setRxEditing] = useState(false)
 
+  // Patient past appointment history
+  const [historyAppts, setHistoryAppts] = useState<HistoryAppointment[]>([])
+  const [loadingHistory, setLoadingHistory] = useState(false)
+
   // A link from a list can open straight on the prescription: /doctor/appointments/<id>?tab=prescription
   useEffect(() => {
     const wanted = new URLSearchParams(window.location.search).get('tab')
@@ -120,6 +125,29 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
   }, [id])
 
   useEffect(() => { fetchAppt() }, [fetchAppt])
+
+  useEffect(() => {
+    if (!appt?.patient?.id) return
+    let cancelled = false
+    setLoadingHistory(true)
+    fetch(`/api/doctor/patients/${appt.patient.id}/history`)
+      .then(r => r.json())
+      .then(data => {
+        if (cancelled) return
+        const now = new Date()
+        const past = ((data.appointments ?? []) as HistoryAppointment[]).filter(a => {
+          if (a.id === appt.id) return false
+          const start = a.startTime ? new Date(a.startTime) : null
+          return a.status === 'COMPLETED' || (start !== null && start <= now)
+        })
+        setHistoryAppts(past)
+      })
+      .catch(err => console.error('Failed to fetch patient history:', err))
+      .finally(() => {
+        if (!cancelled) setLoadingHistory(false)
+      })
+    return () => { cancelled = true }
+  }, [appt?.patient?.id, appt?.id])
 
   // A write that failed must say so; silently carrying on made it look saved.
   const write = async (url: string, method: string, body: unknown, failure: string) => {
@@ -233,6 +261,7 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
     { key: 'notes', label: 'Notes', icon: FileText },
     { key: 'prescription', label: 'Prescription', icon: Pill },
     { key: 'payment', label: 'Payment', icon: CreditCard },
+    { key: 'history', label: `History${historyAppts.length > 0 ? ` (${historyAppts.length})` : ''}`, icon: History },
   ] as const).filter(t => allowedTabs.includes(t.key))
 
   return (
@@ -484,6 +513,29 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
                 <Printer size={16} /> Print
               </DocLink>
             </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'history' && (
+        <div className="card p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="font-semibold text-slate-800">Past Appointments</h3>
+            <span className="text-xs text-slate-500">
+              {historyAppts.length} past visit{historyAppts.length === 1 ? '' : 's'}
+            </span>
+          </div>
+          {loadingHistory ? (
+            <div className="flex items-center justify-center py-10 gap-2 text-slate-500">
+              <div className="spinner" />
+              <span className="text-sm">Loading history...</span>
+            </div>
+          ) : (
+            <AppointmentHistoryList
+              appointments={historyAppts}
+              canPrescribe={canPrescribe}
+              emptyMessage="No past appointments found for this patient."
+            />
           )}
         </div>
       )}

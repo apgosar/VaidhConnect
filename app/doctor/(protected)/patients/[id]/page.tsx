@@ -9,9 +9,10 @@ import PatientPinActions from '@/components/doctor/PatientPinActions'
 import PatientActions from '@/components/doctor/PatientActions'
 import { ContactButtons } from '@/components/doctor/ContactButtons'
 import { ymdInTz } from '@/lib/time'
-import { ArrowLeft, Calendar, FileText, CreditCard, ChevronRight, FilePlus2 } from 'lucide-react'
-import { computeAge, formatDate, durationLabel } from '@/lib/slots'
+import { ArrowLeft, FilePlus2 } from 'lucide-react'
+import { computeAge } from '@/lib/slots'
 import type { Metadata } from 'next'
+import AppointmentHistoryList, { type HistoryAppointment } from '@/components/doctor/AppointmentHistoryList'
 
 export const dynamic = 'force-dynamic'
 
@@ -174,52 +175,30 @@ export default async function PatientHistoryPage({ params }: { params: Promise<{
       {/* Timeline */}
       <div className="space-y-1">
         <h2 className="font-semibold mb-3" style={{ color: 'var(--color-charcoal)' }}>Appointment History</h2>
-        {patient.appointments.length === 0 ? (
-          <div className="text-center py-8">
-            <Calendar size={32} className="mx-auto mb-2" style={{ color: 'var(--color-sage-light)' }} />
-            <p className="text-sm" style={{ color: 'var(--color-sage)' }}>No appointments yet</p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {patient.appointments.map((appt: any) => (
-              <Link
-                key={appt.id}
-                href={`/doctor/appointments/${appt.id}`}
-                className="card-data p-4 flex items-start justify-between gap-3 transition-colors hover:bg-[var(--color-primary-bg)] group"
-              >
-                <div className="flex gap-3">
-                  <div className="mt-1">
-                    <div
-                      className="w-3 h-3 rounded-full"
-                      style={{
-                        background: appt.status === 'COMPLETED' ? 'var(--color-pine)' :
-                                    appt.status === 'CANCELLED' ? '#B54A3C' : 'var(--color-gold-dark)'
-                      }}
-                    />
-                  </div>
-                  <div>
-                    <p className="font-medium text-sm font-tabular" style={{ color: 'var(--color-charcoal)' }}>{formatDate(appt.startTime)}{durationLabel(appt.startTime, appt.endTime) && ` · ${durationLabel(appt.startTime, appt.endTime)}`}</p>
-                    {appt.chiefComplaint && <p className="text-xs mt-0.5" style={{ color: 'var(--color-sage)' }}>{appt.chiefComplaint}</p>}
-                    <div className="flex gap-2 mt-1.5">
-                      <span className={`status-${appt.status.toLowerCase()}`}>{appt.status}</span>
-                      {appt.prescription && (
-                        <span className="badge badge-green text-xs flex items-center gap-1" style={{ background: 'var(--color-primary-bg)', color: 'var(--color-forest)', border: 'none' }}>
-                          <FileText size={10} /> {appt.prescription.diagnosis ?? 'Rx'}
-                        </span>
-                      )}
-                      {appt.payment && (
-                        <span className="badge badge-blue text-xs flex items-center gap-1" style={{ background: 'var(--color-primary-bg)', color: 'var(--color-forest)', border: 'none' }}>
-                          <CreditCard size={10} /> ₹{Number(appt.payment.amount).toLocaleString()}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-                <ChevronRight size={16} className="shrink-0 mt-1 transition-colors" style={{ color: 'var(--color-sage-light)' }} />
-              </Link>
-            ))}
-          </div>
-        )}
+        <AppointmentHistoryList
+          appointments={appointments.map((appt: any): HistoryAppointment => ({
+            id: appt.id,
+            startTime: appt.startTime ? appt.startTime.toISOString() : '',
+            endTime: appt.endTime ? appt.endTime.toISOString() : null,
+            status: appt.status,
+            visitType: appt.visitType ?? null,
+            chiefComplaint: appt.chiefComplaint ?? null,
+            consultationNotes: appt.consultationNotes ?? null,
+            prescription: appt.prescription
+              ? { id: appt.prescription.id, diagnosis: appt.prescription.diagnosis ?? null }
+              : null,
+            payment: appt.payment
+              ? {
+                  id: appt.payment.id,
+                  amount: appt.payment.amount,
+                  mode: appt.payment.mode ?? null,
+                  paidAt: appt.payment.paidAt ? appt.payment.paidAt.toISOString() : null,
+                }
+              : null,
+          }))}
+          canPrescribe={can(session?.role, 'prescriptions:manage')}
+          emptyMessage="No appointments yet"
+        />
       </div>
     </div>
   )
