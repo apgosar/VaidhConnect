@@ -8,6 +8,8 @@ import Link from 'next/link'
 import PatientPinActions from '@/components/doctor/PatientPinActions'
 import PatientActions from '@/components/doctor/PatientActions'
 import { ContactButtons } from '@/components/doctor/ContactButtons'
+import { WhatsAppWarningBadge } from '@/components/doctor/WhatsAppWarningBadge'
+import { getUndeliverableWhatsAppPhones, isPatientWhatsAppUndeliverable } from '@/lib/whatsappStatus'
 import { ymdInTz } from '@/lib/time'
 import { ArrowLeft, FilePlus2 } from 'lucide-react'
 import { computeAge } from '@/lib/slots'
@@ -47,9 +49,14 @@ export default async function PatientHistoryPage({ params }: { params: Promise<{
 
   // Firestore composite index (patientId + startTime) may not exist in all environments.
   // Fetching without orderBy and sorting in memory avoids the index requirement.
-  const appointmentsSnap = await db.col('appointments')
-    .where('patientId', '==', id)
-    .get()
+  const [appointmentsSnap, undeliverablePhones] = await Promise.all([
+    db.col('appointments').where('patientId', '==', id).get(),
+    getUndeliverableWhatsAppPhones(db),
+  ])
+  const whatsappUndeliverable = isPatientWhatsAppUndeliverable(
+    { phone: patient.phone, whatsappUndeliverable: patientData.whatsappUndeliverable },
+    undeliverablePhones
+  )
 
   const appointments = await Promise.all(appointmentsSnap.docs.map(async doc => {
     const aptData = doc.data()
@@ -118,6 +125,7 @@ export default async function PatientHistoryPage({ params }: { params: Promise<{
               </div>
               <p className="text-sm font-tabular mt-0.5" style={{ color: 'var(--color-sage)' }}>{age} years</p>
               <ContactButtons phone={patient.phone} name={patient.name} className="mt-2" />
+              {whatsappUndeliverable && <WhatsAppWarningBadge variant="banner" className="mt-2.5" />}
               {patient.email && <p className="text-xs mt-0.5 break-all" style={{ color: 'var(--color-sage-light)' }}>{patient.email}</p>}
             </div>
           </div>

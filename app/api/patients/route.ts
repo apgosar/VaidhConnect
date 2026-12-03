@@ -78,7 +78,13 @@ export async function PUT(request: Request) {
 
     const update: Record<string, unknown> = { updatedAt: new Date() }
     if (name) update.name = name.trim()
-    if (phone) update.phone = phone
+    if (phone) {
+      update.phone = phone
+      if (phone !== current.data()?.phone) {
+        update.whatsappUndeliverable = false
+        update.whatsappUndeliverableReason = null
+      }
+    }
     if (dob) {
       update.dob = new Date(`${dob}T00:00:00Z`)
       update.dobApproximate = dobApproximate === true

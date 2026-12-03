@@ -5,12 +5,14 @@ import { upiPayLink } from '@/lib/upi'
 import { useRouter } from 'next/navigation'
 import Image from 'next/image'
 import { PageShell } from '@/components/ui/PageShell'
-import { LogOut, Phone, MapPin, ExternalLink, Clock, ChevronRight, ChevronDown, ChevronUp, UserPlus, Calendar, User, MessageCircle, PlaySquare, CreditCard, Package, FileText } from 'lucide-react'
+import { LogOut, Phone, MapPin, ExternalLink, Clock, ChevronRight, ChevronDown, ChevronUp, UserPlus, Calendar, User, MessageCircle, PlaySquare, CreditCard, Package, FileText, Star } from 'lucide-react'
 import { SPECIALTIES, DAYS_OF_WEEK } from '@/lib/constants'
 import type { WeeklyTimings } from '@/lib/constants'
 import { computeAge } from '@/lib/slots'
 import SiteFooter from '@/components/SiteFooter'
 import { ShowcaseGallery } from '@/components/patient/ShowcaseGallery'
+import { GoogleReviewsCard } from '@/components/patient/GoogleReviewsCard'
+import type { GoogleReviewsData } from '@/lib/googleReviews'
 import { NAV_LABEL, pickBottomNav, type NavSection } from '@/lib/bottomNav'
 import type { PublicShowcaseItem } from '@/lib/showcase'
 import { getSavedPatients, setDraft, type SavedPatient } from '@/lib/patientDevice'
@@ -44,6 +46,7 @@ interface DoctorProfile {
 
 interface PatientPortalProps {
   doctor: DoctorProfile
+  googleReviews?: GoogleReviewsData | null
 }
 
 interface PatientRecord {
@@ -154,7 +157,7 @@ function BotanicalWatermark() {
   )
 }
 
-export default function PatientPortal({ doctor }: PatientPortalProps) {
+export default function PatientPortal({ doctor, googleReviews }: PatientPortalProps) {
   const router = useRouter()
   const specialtyData = SPECIALTIES.find(s => s.value === doctor.specialty)
 
@@ -570,6 +573,9 @@ END:VCARD`
           </div>
         )}
 
+        {/* ── Google Reviews ── */}
+        {googleReviews && <GoogleReviewsCard data={googleReviews} />}
+
         {/* ── YouTube Videos ── */}
         {doctor.youtubeLinks && doctor.youtubeLinks.length > 0 && doctor.youtubeLinks.some(link => link.trim() !== '') && (
           <div className="space-y-3 relative z-10" id="videos">
@@ -615,10 +621,10 @@ END:VCARD`
           {(() => {
             const hasPayment = !!(doctor.paymentDetails && (typeof doctor.paymentDetails === 'string' ? doctor.paymentDetails.trim() !== '' : Object.keys(doctor.paymentDetails).length > 0))
             const [first, ...rest] = pickBottomNav(doctor.bottomNav, {
-              products: !!doctor.products?.length, services: !!doctor.showcase?.length, videos: !!doctor.youtubeLinks?.length, payment: hasPayment,
+              products: !!doctor.products?.length, services: !!doctor.showcase?.length, videos: !!doctor.youtubeLinks?.length, payment: hasPayment, reviews: !!googleReviews,
             })
             const label = 'text-xs font-medium uppercase tracking-normal min-[360px]:tracking-wider'
-            const ICONS = { products: Package, services: FileText, videos: PlaySquare, payment: CreditCard }
+            const ICONS = { products: Package, services: FileText, videos: PlaySquare, payment: CreditCard, reviews: Star }
             const section = ({ key, enabled }: { key: NavSection; enabled: boolean }) => {
               const Icon = ICONS[key]
               return (

@@ -2,9 +2,10 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { format, parseISO } from 'date-fns'
-import { MessageSquare, CheckCircle2, XCircle, RefreshCw, ChevronDown, Phone, Info, Copy, Check } from 'lucide-react'
-import type { Metadata } from 'next'
+import { MessageSquare, CheckCircle2, XCircle, RefreshCw, ChevronDown, Phone, Info, Copy, Check, X } from 'lucide-react'
 import { Alert } from '@/components/ui/Alert'
+import { isWhatsAppUndeliverableError } from '@/lib/whatsappStatus'
+import { WhatsAppWarningBadge } from '@/components/doctor/WhatsAppWarningBadge'
 
 interface WhatsAppLog {
   id: string
@@ -20,6 +21,16 @@ interface WhatsAppLog {
   errorDetail: string | null
   sentAt: string | null
 }
+
+type RangeKey = 'all' | 'today' | 'yesterday' | '7d'
+type StatusKey = 'all' | 'sent' | 'failed'
+
+const RANGE_OPTIONS: { value: RangeKey; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'today', label: 'Today' },
+  { value: 'yesterday', label: 'Yesterday' },
+  { value: '7d', label: 'Last 7 days' },
+]
 
 const MESSAGE_TYPE_COLORS: Record<string, { bg: string; text: string; border: string }> = {
   'Booking Confirmation': { bg: 'rgba(28,92,70,0.08)', text: 'var(--color-pine)', border: 'rgba(28,92,70,0.20)' },
@@ -42,6 +53,7 @@ function LogCard({ log }: { log: WhatsAppLog }) {
   const [copied, setCopied] = useState(false)
   const typeStyle = getTypeStyle(log.messageType)
   const isSent = log.status === 'sent'
+  const isUndeliverable = !isSent && isWhatsAppUndeliverableError(log.errorDetail)
 
   const handleCopyBody = () => {
     if (!log.messageBody) return
@@ -88,6 +100,7 @@ function LogCard({ log }: { log: WhatsAppLog }) {
             >
               {log.status === 'sent' && log.deliveryStatus && log.deliveryStatus !== 'sent' ? log.deliveryStatus : log.status}
             </span>
+            {isUndeliverable && <WhatsAppWarningBadge variant="inline" />}
           </div>
 
           {/* Recipient row */}
@@ -143,43 +156,43 @@ function LogCard({ log }: { log: WhatsAppLog }) {
       </div>
 
       <div className="px-4 pb-4">
-    {/* Message body: full width of the card */}
-    {log.messageBody && (
-      <div
-        className="p-3 rounded-lg text-sm whitespace-pre-wrap relative group"
-        style={{
-          background: 'rgba(255, 255, 255, 0.75)',
-          border: '1px solid var(--color-sage-border)',
-          color: 'var(--color-charcoal)',
-        }}
-      >
-        <div className="flex items-center justify-between gap-2 mb-1.5 pb-1 border-b border-black/5 text-xs font-semibold uppercase tracking-wider text-[var(--color-sage)]">
-          <span className="flex items-center gap-1">
-            <MessageSquare size={11} />
-            Message Body
-          </span>
-          <button
-            type="button"
-            onClick={handleCopyBody}
-            className="flex items-center gap-1 text-xs font-normal hover:text-[var(--color-forest)] transition-colors px-1.5 py-0.5 rounded hover:bg-black/5"
-            title="Copy message text"
+        {/* Message body: full width of the card */}
+        {log.messageBody && (
+          <div
+            className="p-3 rounded-lg text-sm whitespace-pre-wrap relative group"
+            style={{
+              background: 'rgba(255, 255, 255, 0.75)',
+              border: '1px solid var(--color-sage-border)',
+              color: 'var(--color-charcoal)',
+            }}
           >
-            {copied ? (
-              <>
-                <Check size={11} className="text-green-600" />
-                <span className="text-green-600">Copied</span>
-              </>
-            ) : (
-              <>
-                <Copy size={11} />
-                <span>Copy</span>
-              </>
-            )}
-          </button>
-        </div>
-        <p className="leading-relaxed text-[13px]">{log.messageBody}</p>
-      </div>
-    )}
+            <div className="flex items-center justify-between gap-2 mb-1.5 pb-1 border-b border-black/5 text-xs font-semibold uppercase tracking-wider text-[var(--color-sage)]">
+              <span className="flex items-center gap-1">
+                <MessageSquare size={11} />
+                Message Body
+              </span>
+              <button
+                type="button"
+                onClick={handleCopyBody}
+                className="flex items-center gap-1 text-xs font-normal hover:text-[var(--color-forest)] transition-colors px-1.5 py-0.5 rounded hover:bg-black/5"
+                title="Copy message text"
+              >
+                {copied ? (
+                  <>
+                    <Check size={11} className="text-green-600" />
+                    <span className="text-green-600">Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy size={11} />
+                    <span>Copy</span>
+                  </>
+                )}
+              </button>
+            </div>
+            <p className="leading-relaxed text-[13px]">{log.messageBody}</p>
+          </div>
+        )}
       </div>
 
       {/* Expanded params */}
@@ -215,20 +228,34 @@ function LogCard({ log }: { log: WhatsAppLog }) {
 
 export default function WhatsAppLogsPage() {
   const [logs, setLogs] = useState<WhatsAppLog[]>([])
+  const [counts, setCounts] = useState({ total: 0, sent: 0, failed: 0, today: 0 })
+  const [dateRange, setDateRange] = useState<RangeKey>('all')
+  const [statusFilter, setStatusFilter] = useState<StatusKey>('all')
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
-  const [hasMore, setHasMore] = useState(true)
+  const [hasMore, setHasMore] = useState(false)
+  const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const fetchLogs = useCallback(async (before?: string) => {
+  const fetchLogs = useCallback(async (opts?: { before?: string; range?: RangeKey; status?: StatusKey }) => {
+    const activeRange = opts?.range ?? dateRange
+    const activeStatus = opts?.status ?? statusFilter
+    const before = opts?.before
     const isFetchingMore = !!before
+
     if (isFetchingMore) setLoadingMore(true)
     else setLoading(true)
     setError(null)
 
     try {
-      const url = `/api/doctor/whatsapp-logs?limit=50${before ? `&before=${encodeURIComponent(before)}` : ''}`
-      const res = await fetch(url)
+      const qs = new URLSearchParams({
+        limit: '50',
+        range: activeRange,
+        status: activeStatus,
+      })
+      if (before) qs.set('before', before)
+
+      const res = await fetch(`/api/doctor/whatsapp-logs?${qs.toString()}`)
       const data = await res.json()
 
       if (!res.ok) throw new Error(data.error ?? 'Failed to load logs')
@@ -236,26 +263,52 @@ export default function WhatsAppLogsPage() {
       const newLogs: WhatsAppLog[] = data.logs ?? []
       if (isFetchingMore) {
         setLogs(prev => [...prev, ...newLogs])
+        if (data.counts) {
+          setCounts(prev => ({
+            total: prev.total + data.counts.total,
+            sent: prev.sent + data.counts.sent,
+            failed: prev.failed + data.counts.failed,
+            today: prev.today + data.counts.today,
+          }))
+        }
       } else {
         setLogs(newLogs)
+        if (data.counts) {
+          setCounts(data.counts)
+        } else {
+          setCounts({
+            total: newLogs.length,
+            sent: newLogs.filter(l => l.status === 'sent').length,
+            failed: newLogs.filter(l => l.status === 'failed').length,
+            today: newLogs.filter(l => l.sentAt && new Date(l.sentAt).toDateString() === new Date().toDateString()).length,
+          })
+        }
       }
-      setHasMore(newLogs.length === 50)
+      setHasMore(Boolean(data.hasMore))
+      setNextCursor(data.nextCursor ?? null)
     } catch (err: any) {
       setError(err.message ?? 'Something went wrong')
     } finally {
       setLoading(false)
       setLoadingMore(false)
     }
-  }, [])
+  }, [dateRange, statusFilter])
 
   useEffect(() => {
-    fetchLogs()
-  }, [fetchLogs])
+    fetchLogs({ range: dateRange, status: statusFilter })
+  }, [dateRange, statusFilter, fetchLogs])
 
   const handleLoadMore = () => {
-    const last = logs[logs.length - 1]
-    if (last?.sentAt) fetchLogs(last.sentAt)
+    const cursor = nextCursor ?? logs[logs.length - 1]?.sentAt
+    if (cursor) fetchLogs({ before: cursor, range: dateRange, status: statusFilter })
   }
+
+  const toggleStatus = (target: 'sent' | 'failed') => {
+    setStatusFilter(prev => (prev === target ? 'all' : target))
+  }
+
+  const hasActiveFilter = dateRange !== 'all' || statusFilter !== 'all'
+  const rangeLabel = RANGE_OPTIONS.find(r => r.value === dateRange)?.label ?? 'All'
 
   return (
     <div className="space-y-5 animate-fade-in">
@@ -282,24 +335,123 @@ export default function WhatsAppLogsPage() {
         </button>
       </div>
 
-      {/* Stats bar */}
-      {!loading && logs.length > 0 && (
+      {/* Quick Date Filter Chips */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {RANGE_OPTIONS.map(opt => {
+            const active = dateRange === opt.value
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => setDateRange(opt.value)}
+                className="px-3.5 py-1.5 rounded-full text-xs font-medium transition-all"
+                style={{
+                  background: active ? 'var(--color-forest)' : 'white',
+                  color: active ? 'white' : 'var(--color-charcoal-mid)',
+                  border: active ? '1px solid var(--color-forest)' : '1px solid var(--color-sage-border)',
+                }}
+              >
+                {opt.label}
+              </button>
+            )
+          })}
+        </div>
+
+        {hasActiveFilter && (
+          <button
+            type="button"
+            onClick={() => {
+              setDateRange('all')
+              setStatusFilter('all')
+            }}
+            className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full hover:bg-black/5 transition-colors"
+            style={{ color: 'var(--color-sage)' }}
+          >
+            <X size={12} />
+            Clear filters
+          </button>
+        )}
+      </div>
+
+      {/* Clickable Stats bar */}
+      {!loading && (counts.total > 0 || hasActiveFilter) && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          {[
-            { label: 'Total Shown', value: logs.length, color: 'var(--color-forest)' },
-            { label: 'Sent', value: logs.filter(l => l.status === 'sent').length, color: 'var(--color-pine)' },
-            { label: 'Failed', value: logs.filter(l => l.status === 'failed').length, color: '#B54A3C' },
-            {
-              label: 'Today',
-              value: logs.filter(l => l.sentAt && new Date(l.sentAt).toDateString() === new Date().toDateString()).length,
-              color: 'var(--color-link)',
-            },
-          ].map(({ label, value, color }) => (
-            <div key={label} className="card-data p-4 text-center">
-              <p className="text-2xl font-bold font-tabular" style={{ color }}>{value}</p>
-              <p className="text-xs mt-1" style={{ color: 'var(--color-sage)' }}>{label}</p>
-            </div>
-          ))}
+          {/* Total */}
+          <button
+            type="button"
+            onClick={() => setStatusFilter('all')}
+            aria-pressed={statusFilter === 'all'}
+            className="card-data p-4 text-center transition-all hover:shadow-md cursor-pointer"
+            style={{
+              border: statusFilter === 'all' ? '1.5px solid var(--color-forest)' : '1px solid var(--color-sage-border)',
+              background: statusFilter === 'all' ? 'rgba(15,61,46,0.04)' : undefined,
+            }}
+          >
+            <p className="text-2xl font-bold font-tabular" style={{ color: 'var(--color-forest)' }}>
+              {counts.total}
+            </p>
+            <p className="text-xs mt-1 font-medium" style={{ color: 'var(--color-sage)' }}>
+              {dateRange === 'all' ? 'Total Shown' : `Total (${rangeLabel})`}
+            </p>
+          </button>
+
+          {/* Successful */}
+          <button
+            type="button"
+            onClick={() => toggleStatus('sent')}
+            aria-pressed={statusFilter === 'sent'}
+            className="card-data p-4 text-center transition-all hover:shadow-md cursor-pointer"
+            style={{
+              border: statusFilter === 'sent' ? '2px solid var(--color-pine)' : '1px solid var(--color-sage-border)',
+              background: statusFilter === 'sent' ? 'rgba(28,92,70,0.08)' : undefined,
+            }}
+          >
+            <p className="text-2xl font-bold font-tabular" style={{ color: 'var(--color-pine)' }}>
+              {counts.sent}
+            </p>
+            <p className="text-xs mt-1 font-medium" style={{ color: statusFilter === 'sent' ? 'var(--color-pine)' : 'var(--color-sage)' }}>
+              Successful {statusFilter === 'sent' ? '· Filtered' : ''}
+            </p>
+          </button>
+
+          {/* Failed */}
+          <button
+            type="button"
+            onClick={() => toggleStatus('failed')}
+            aria-pressed={statusFilter === 'failed'}
+            className="card-data p-4 text-center transition-all hover:shadow-md cursor-pointer"
+            style={{
+              border: statusFilter === 'failed' ? '2px solid #B54A3C' : '1px solid var(--color-sage-border)',
+              background: statusFilter === 'failed' ? 'rgba(181,74,60,0.08)' : undefined,
+            }}
+          >
+            <p className="text-2xl font-bold font-tabular" style={{ color: '#B54A3C' }}>
+              {counts.failed}
+            </p>
+            <p className="text-xs mt-1 font-medium" style={{ color: statusFilter === 'failed' ? '#B54A3C' : 'var(--color-sage)' }}>
+              Failed {statusFilter === 'failed' ? '· Filtered' : ''}
+            </p>
+          </button>
+
+          {/* Today */}
+          <button
+            type="button"
+            onClick={() => setDateRange(prev => (prev === 'today' ? 'all' : 'today'))}
+            aria-pressed={dateRange === 'today'}
+            className="card-data p-4 text-center transition-all hover:shadow-md cursor-pointer"
+            style={{
+              border: dateRange === 'today' ? '2px solid var(--color-link)' : '1px solid var(--color-sage-border)',
+              background: dateRange === 'today' ? 'rgba(15,61,46,0.05)' : undefined,
+            }}
+          >
+            <p className="text-2xl font-bold font-tabular" style={{ color: 'var(--color-link)' }}>
+              {counts.today}
+            </p>
+            <p className="text-xs mt-1 font-medium" style={{ color: dateRange === 'today' ? 'var(--color-link)' : 'var(--color-sage)' }}>
+              Today {dateRange === 'today' ? '· Filtered' : ''}
+            </p>
+          </button>
         </div>
       )}
 
@@ -319,9 +471,13 @@ export default function WhatsAppLogsPage() {
           >
             <MessageSquare size={28} style={{ color: 'var(--color-sage)' }} />
           </div>
-          <p className="font-semibold" style={{ color: 'var(--color-charcoal)' }}>No messages yet</p>
+          <p className="font-semibold" style={{ color: 'var(--color-charcoal)' }}>
+            {hasActiveFilter ? 'No messages match this filter' : 'No messages yet'}
+          </p>
           <p className="text-sm mt-1" style={{ color: 'var(--color-sage)' }}>
-            WhatsApp messages will appear here once the system sends them.
+            {hasActiveFilter
+              ? 'Try selecting a different date range or status card above.'
+              : 'WhatsApp messages will appear here once the system sends them.'}
           </p>
         </div>
       ) : (

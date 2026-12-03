@@ -28,6 +28,7 @@ export const COLLECTIONS = [
   'users',
   'patient_access',
   'medicine_catalog',
+  'cache',
 ] as const
 
 export type TenantCollection = typeof COLLECTIONS[number]

@@ -6,6 +6,8 @@ import { dayBoundsInTz, ymdInTz } from '@/lib/time'
 import { formatDate, formatDateOnly, formatBlockRangeForDay, isMultiDayBlock, durationLabel } from '@/lib/slots'
 import { ageSex } from '@/lib/gender'
 import { ContactButtons } from '@/components/doctor/ContactButtons'
+import { WhatsAppWarningBadge } from '@/components/doctor/WhatsAppWarningBadge'
+import { getUndeliverableWhatsAppPhones, isPatientWhatsAppUndeliverable } from '@/lib/whatsappStatus'
 import { startOfDay, endOfDay, addDays } from 'date-fns'
 import Link from 'next/link'
 import Image from 'next/image'
@@ -60,6 +62,7 @@ export default async function DoctorDashboard() {
 
   const patientsCountSnap = await db.col('patients').count().get()
   const doctorDoc = await db.profile().get()
+  const undeliverablePhones = await getUndeliverableWhatsAppPhones(db)
 
   // Process today's appointments (filter out beyond todayEnd, manually join relations)
   const todayApptsDocs = todayApptsSnap.docs
@@ -75,7 +78,17 @@ export default async function DoctorDashboard() {
       const pDoc = await db.col('patients').doc(apt.patientId).get()
       if (pDoc.exists) {
         const pd = pDoc.data() as any
-        patient = { id: pDoc.id, name: pd.name, phone: pd.phone, dob: pd.dob?.toDate(), gender: pd.gender }
+        patient = {
+          id: pDoc.id,
+          name: pd.name,
+          phone: pd.phone,
+          dob: pd.dob?.toDate(),
+          gender: pd.gender,
+          whatsappUndeliverable: isPatientWhatsAppUndeliverable(
+            { phone: pd.phone, whatsappUndeliverable: pd.whatsappUndeliverable },
+            undeliverablePhones
+          ),
+        }
       }
     }
 
@@ -101,7 +114,17 @@ export default async function DoctorDashboard() {
     let patient = null
     if (apt.patientId) {
       const pDoc = await db.col('patients').doc(apt.patientId).get()
-      if (pDoc.exists) patient = { id: pDoc.id, name: pDoc.data()?.name }
+      if (pDoc.exists) {
+        const pd = pDoc.data() as any
+        patient = {
+          id: pDoc.id,
+          name: pd?.name,
+          whatsappUndeliverable: isPatientWhatsAppUndeliverable(
+            { phone: pd?.phone, whatsappUndeliverable: pd?.whatsappUndeliverable },
+            undeliverablePhones
+          ),
+        }
+      }
     }
     return { ...apt, patient }
   }))
@@ -248,7 +271,7 @@ export default async function DoctorDashboard() {
                     {appt.patient?.name?.charAt(0)?.toUpperCase() ?? '?'}
                   </div>
                   <div className="min-w-0">
-                    <p className="font-medium text-sm" style={{ color: 'var(--color-charcoal)' }}>
+                    <p className="font-medium text-sm flex items-center gap-1.5 flex-wrap" style={{ color: 'var(--color-charcoal)' }}>
                       <Link
                         // Straight to the job: the doctor writes the prescription, the front desk takes the payment
                         href={`/doctor/appointments/${appt.id}?tab=${can(session?.role, 'prescriptions:manage') ? 'prescription' : 'payment'}`}
@@ -257,8 +280,9 @@ export default async function DoctorDashboard() {
                         {appt.patient?.name ?? 'Unknown'}
                       </Link>
                       {ageSex(appt.patient?.dob, appt.patient?.gender, ymdInTz(today, tenant.timezone)) && (
-                        <span className="font-normal" style={{ color: 'var(--color-sage)' }}> {ageSex(appt.patient?.dob, appt.patient?.gender, ymdInTz(today, tenant.timezone))}</span>
+                        <span className="font-normal" style={{ color: 'var(--color-sage)' }}>{ageSex(appt.patient?.dob, appt.patient?.gender, ymdInTz(today, tenant.timezone))}</span>
                       )}
+                      {appt.patient?.whatsappUndeliverable && <WhatsAppWarningBadge variant="compact" />}
                     </p>
                     <ContactButtons phone={appt.patient?.phone} name={appt.patient?.name} className="relative z-10 mt-1.5" />
                   </div>
@@ -367,8 +391,9 @@ export default async function DoctorDashboard() {
                 }}
               >
                 <div>
-                  <p className="font-medium text-sm" style={{ color: 'var(--color-charcoal)' }}>
-                    {appt.patient?.name ?? 'Unknown'}
+                  <p className="font-medium text-sm flex items-center gap-1.5" style={{ color: 'var(--color-charcoal)' }}>
+                    <span>{appt.patient?.name ?? 'Unknown'}</span>
+                    {appt.patient?.whatsappUndeliverable && <WhatsAppWarningBadge variant="compact" />}
                   </p>
                   <p className="text-xs font-tabular" style={{ color: 'var(--color-sage)' }}>
                     {formatDate(appt.startTime)}{durationLabel(appt.startTime, appt.endTime) && ` · ${durationLabel(appt.startTime, appt.endTime)}`}

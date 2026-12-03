@@ -5,6 +5,7 @@ import { forbid } from '@/lib/auth/access'
 import { type NextRequest } from 'next/server'
 import { apiError } from '@/lib/errors'
 import { computeAge, formatDateOnly } from '@/lib/slots'
+import { getUndeliverableWhatsAppPhones, isPatientWhatsAppUndeliverable } from '@/lib/whatsappStatus'
 
 type SortKey = 'newest' | 'recent_visit' | 'most_visits' | 'name_asc' | 'name_desc'
 type FilterKey = 'all' | 'recent_30d' | 'inactive_90d' | 'never_visited' | 'upcoming'
@@ -39,10 +40,11 @@ export async function GET(request: NextRequest) {
     const limit = Math.min(100, Math.max(1, limitParam ? parseInt(limitParam) || 20 : 20))
     const skip = (page - 1) * limit
 
-    // Fetch patients and a lightweight projection of appointments in parallel
-    const [patientsSnap, appointmentsSnap] = await Promise.all([
+    // Fetch patients, lightweight appointments projection, and undeliverable WhatsApp numbers in parallel
+    const [patientsSnap, appointmentsSnap, undeliverablePhones] = await Promise.all([
       db.col('patients').orderBy('createdAt', 'desc').get(),
       db.col('appointments').select('patientId', 'startTime', 'status').get(),
+      getUndeliverableWhatsAppPhones(db),
     ])
 
     const now = new Date()
@@ -102,6 +104,10 @@ export async function GET(request: NextRequest) {
         nextVisitMs: stats.nextVisitMs,
         lastVisit: stats.lastVisitMs !== null ? new Date(stats.lastVisitMs).toISOString() : null,
         nextVisit: stats.nextVisitMs !== null ? new Date(stats.nextVisitMs).toISOString() : null,
+        whatsappUndeliverable: isPatientWhatsAppUndeliverable(
+          { phone: data.phone, whatsappUndeliverable: data.whatsappUndeliverable },
+          undeliverablePhones
+        ),
         _count: { appointments: stats.count },
       }
     })

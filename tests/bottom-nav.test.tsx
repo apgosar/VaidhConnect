@@ -2,12 +2,12 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, cleanup, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { cleanBottomNav, pickBottomNav } from '@/lib/bottomNav'
+import { cleanBottomNav, pickBottomNav, type NavSection } from '@/lib/bottomNav'
 import { BottomBarSection } from '@/components/doctor/settings/BottomBarSection'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
-const has = (o: Partial<Record<'products' | 'services' | 'videos' | 'payment', boolean>>) => ({ products: false, services: false, videos: false, payment: false, ...o })
+const has = (o: Partial<Record<NavSection, boolean>>) => ({ products: false, services: false, videos: false, payment: false, reviews: false, ...o })
 
 describe('which three buttons the bottom bar shows', () => {
   it('uses the clinic choice, whatever is filled in', () => {

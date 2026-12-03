@@ -8,6 +8,7 @@ import {
   Download, Printer, Pencil, Eye, RefreshCw, History
 } from 'lucide-react'
 import { ContactButtons } from '@/components/doctor/ContactButtons'
+import { WhatsAppWarningBadge } from '@/components/doctor/WhatsAppWarningBadge'
 import AppointmentHistoryList, { type HistoryAppointment } from '@/components/doctor/AppointmentHistoryList'
 import { WhatsAppIcon } from '@/components/ui/WhatsAppIcon'
 import { Alert } from '@/components/ui/Alert'
@@ -26,7 +27,7 @@ import { EditVisitDialog } from '@/components/booking/EditVisitDialog'
 import { EditPatientDialog } from '@/components/doctor/EditPatientDialog'
 
 interface Patient {
-  id: string; name: string; phone: string; dob: string; gender?: string; medicalHistory?: string; email?: string; dobApproximate?: boolean
+  id: string; name: string; phone: string; dob: string; gender?: string; medicalHistory?: string; email?: string; dobApproximate?: boolean; whatsappUndeliverable?: boolean
 }
 interface Appointment {
   id: string; startTime: string; endTime: string; status: string; visitType?: string;
@@ -281,6 +282,7 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
             </h1>
             <p className="text-sm text-slate-500">{age} yrs{genderLabel(appt.patient.gender) ? ` · ${genderLabel(appt.patient.gender)}` : ''} · {formatDate(appt.startTime)}{durationLabel(appt.startTime, appt.endTime) && ` · ${durationLabel(appt.startTime, appt.endTime)}`}</p>
             <ContactButtons phone={appt.patient.phone} name={appt.patient.name} className="mt-2" />
+            {appt.patient.whatsappUndeliverable && <WhatsAppWarningBadge variant="banner" className="mt-2.5" />}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">

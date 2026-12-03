@@ -3,6 +3,7 @@ import { adminDb } from '@/lib/firebase/server'
 import { tenantDb } from '@/lib/db/tenant'
 import { gupshupErrorMessage } from '@/lib/whatsappTemplates'
 import { handleInboundMessage } from '@/lib/whatsappInbox'
+import { isWhatsAppUndeliverableError, normalizePhoneDigits } from '@/lib/whatsappStatus'
 
 // Gupshup delivery updates (message-event). Gupshup does not sign these, so the URL itself carries a
 // secret (GUPSHUP_WEBHOOK_SECRET). It must answer 2xx within 10 seconds, so unknown events are simply accepted.
@@ -42,7 +43,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ sec
     if (!index) return new Response('ok')
     const { clinicId, storage, logId } = index.data() as { clinicId: string; storage: 'legacy' | 'scoped'; logId: string }
 
-    const ref = tenantDb({ clinicId, storage } as any).col('whatsapp_logs').doc(logId)
+    const db = tenantDb({ clinicId, storage } as any)
+    const ref = db.col('whatsapp_logs').doc(logId)
     const log = await ref.get()
     if (!log.exists) return new Response('ok')
 
@@ -52,18 +54,60 @@ export async function POST(request: Request, { params }: { params: Promise<{ sec
     const times = { ...((log.data()?.deliveryTimes as Record<string, Date> | undefined) ?? {}) }
     if (!times[type]) times[type] = at
 
+    const recipientDigits = normalizePhoneDigits(log.data()?.to)
+    const syncPatientFlag = async (flag: boolean, reason?: string) => {
+      if (!recipientDigits) return
+      try {
+        const variants = Array.from(new Set([`+${recipientDigits}`, recipientDigits]))
+        const snaps = await Promise.all(
+          variants.map((v) => db.col('patients').where('phone', '==', v).get())
+        )
+        const seen = new Set<string>()
+        for (const s of snaps) {
+          for (const pDoc of s.docs) {
+            if (seen.has(pDoc.id)) continue
+            seen.add(pDoc.id)
+            if (flag) {
+              await pDoc.ref.update({
+                whatsappUndeliverable: true,
+                whatsappUndeliverableReason: reason ?? null,
+                whatsappUndeliverableAt: at,
+              })
+            } else if (pDoc.data()?.whatsappUndeliverable) {
+              await pDoc.ref.update({
+                whatsappUndeliverable: false,
+                whatsappUndeliverableReason: null,
+              })
+            }
+          }
+        }
+      } catch (err) {
+        console.error('[gupshup-webhook-patient-flag]', err)
+      }
+    }
+
     if (type === 'failed') {
       const inner = event.payload ?? {}
+      const errorDetail = gupshupErrorMessage(
+        inner.code,
+        String(inner.reason ?? 'WhatsApp could not deliver the message')
+      )
       await ref.update({
         status: 'failed',
         deliveryStatus: 'failed',
         deliveryTimes: times,
-        errorDetail: gupshupErrorMessage(inner.code, String(inner.reason ?? 'WhatsApp could not deliver the message')),
+        errorDetail,
       })
+      if (isWhatsAppUndeliverableError(errorDetail) || isWhatsAppUndeliverableError(String(inner.reason ?? ''))) {
+        await syncPatientFlag(true, errorDetail)
+      }
     } else {
       const current = String(log.data()?.deliveryStatus ?? '')
       // Updates can arrive out of order; never step backwards (read -> delivered).
       await ref.update((RANK[type] ?? 0) > (RANK[current] ?? 0) ? { deliveryStatus: type, deliveryTimes: times } : { deliveryTimes: times })
+      if (type === 'delivered' || type === 'read') {
+        await syncPatientFlag(false)
+      }
     }
   } catch (err) {
     console.error('[gupshup-webhook]', err)

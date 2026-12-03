@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { ChevronLeft, ChevronRight, Calendar, Clock, Plus, Video } from 'lucide-react'
 import { ageSex } from '@/lib/gender'
 import { ContactButtons } from '@/components/doctor/ContactButtons'
+import { WhatsAppWarningBadge } from '@/components/doctor/WhatsAppWarningBadge'
 import { formatDate, formatBlockRangeForDay, isMultiDayBlock, durationLabel } from '@/lib/slots'
 import { LangText } from '@/components/ui/LangText'
 
@@ -16,7 +17,7 @@ interface Appointment {
   status: string
   visitType?: string
   chiefComplaint?: string
-  patient: { id: string; name: string; phone: string; dob?: string | null; gender?: string }
+  patient: { id: string; name: string; phone: string; dob?: string | null; gender?: string; whatsappUndeliverable?: boolean }
   prescription?: { id: string } | null
   payment?: { id: string } | null
 }
@@ -272,6 +273,7 @@ export default function CalendarPage() {
                                 <Video size={14} aria-hidden="true" />
                               </span>
                             )}
+                            {appt.patient.whatsappUndeliverable && <WhatsAppWarningBadge variant="compact" />}
                           </p>
                           <ContactButtons phone={appt.patient.phone} name={appt.patient.name} className="relative z-10 mt-1.5" />
                           {appt.chiefComplaint && <p className="text-xs opacity-70 mt-0.5">{appt.chiefComplaint}</p>}
@@ -370,15 +372,18 @@ export default function CalendarPage() {
                       >
                         <div className="flex items-center justify-between gap-1">
                           <p className="font-semibold truncate"><LangText>{appt.patient.name}</LangText>{tagOf(appt) && <span className="font-normal opacity-70"> {tagOf(appt)}</span>}</p>
-                          {appt.visitType === 'TELECONSULTATION' && (
-                            <span
-                              className="shrink-0 text-blue-600"
-                              title="Phone / video consultation"
-                              aria-label="Phone / video consultation"
-                            >
-                              <Video size={12} aria-hidden="true" />
-                            </span>
-                          )}
+                          <div className="flex items-center gap-1 shrink-0">
+                            {appt.patient.whatsappUndeliverable && <WhatsAppWarningBadge variant="compact" />}
+                            {appt.visitType === 'TELECONSULTATION' && (
+                              <span
+                                className="text-blue-600"
+                                title="Phone / video consultation"
+                                aria-label="Phone / video consultation"
+                              >
+                                <Video size={12} aria-hidden="true" />
+                              </span>
+                            )}
+                          </div>
                         </div>
                         <p className="opacity-70 font-tabular">{format(parseISO(appt.startTime), 'hh:mm a')}{durationLabel(appt.startTime, appt.endTime) && ` · ${durationLabel(appt.startTime, appt.endTime)}`}</p>
                       </Link>

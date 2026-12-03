@@ -191,6 +191,7 @@ export async function PATCH(request: Request) {
       enableChiefComplaint, enableMedicalHistory,
       consultationFee, followUpFee, summaryHour,
       printSettings, removeLetterhead, removeSignature, adviceOptions, phones, bottomNav,
+      googlePlaceId, showGoogleReviews,
     } = body
 
     const updateData: Record<string, unknown> = {}
@@ -238,6 +239,8 @@ export async function PATCH(request: Request) {
     if (consultationFee !== undefined) updateData.consultationFee = consultationFee?.trim() || null
     if (followUpFee !== undefined) updateData.followUpFee = followUpFee?.trim() || null
     if (summaryHour !== undefined) updateData.summaryHour = typeof summaryHour === 'number' ? summaryHour : parseInt(summaryHour)
+    if (googlePlaceId !== undefined) updateData.googlePlaceId = typeof googlePlaceId === 'string' && googlePlaceId.trim() ? googlePlaceId.trim() : null
+    if (showGoogleReviews !== undefined) updateData.showGoogleReviews = Boolean(showGoogleReviews)
     
     if (products !== undefined) {
       // Upload any base64 product images to Storage to avoid Firestore 1MB document limits and invalid entity errors

@@ -6,6 +6,7 @@ import { tenantDb } from '@/lib/db/tenant'
 import { tenantHasFeature } from '@/lib/tenant/features'
 import { FieldValue } from 'firebase-admin/firestore'
 import PatientPortal from '@/components/patient/PatientPortal'
+import { getClinicGoogleReviews } from '@/lib/googleReviews'
 import type { WeeklyTimings } from '@/lib/constants'
 
 export const dynamic = 'force-dynamic'
@@ -32,8 +33,15 @@ export default async function HomePage() {
     pageViews: FieldValue.increment(1) 
   }).catch(e => console.error('Failed to increment page views', e))
 
+  // Load cached Google reviews if connected & enabled (never blocks or fails the page)
+  const googleReviews =
+    doctor.googlePlaceId && doctor.showGoogleReviews !== false
+      ? await getClinicGoogleReviews(tenant, doctor.googlePlaceId).catch(() => null)
+      : null
+
   return (
     <PatientPortal
+      googleReviews={googleReviews}
       // Explicit whitelist: this crosses into a Client Component, so everything
       // here is sent to the visitor's browser. Never spread the raw profile —
       // it holds private fields (whatsappPhone, email, ownerUid, flags) and

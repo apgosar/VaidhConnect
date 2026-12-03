@@ -8,6 +8,7 @@ import {
   ArrowUpDown, Download, Clock, FilePlus2, X
 } from 'lucide-react'
 import { ContactButtons } from '@/components/doctor/ContactButtons'
+import { WhatsAppWarningBadge } from '@/components/doctor/WhatsAppWarningBadge'
 import { computeAge, formatDateOnly } from '@/lib/slots'
 import { ageSex } from '@/lib/gender'
 import { LangText } from '@/components/ui/LangText'
@@ -22,6 +23,7 @@ interface Patient {
   email?: string | null
   lastVisit?: string | null
   nextVisit?: string | null
+  whatsappUndeliverable?: boolean
   _count: { appointments: number }
 }
 
@@ -292,6 +294,7 @@ export default function PatientsClient({ canPrescribe }: { canPrescribe: boolean
                             </span>
                           )}
                         </p>
+                        {patient.whatsappUndeliverable && <WhatsAppWarningBadge variant="compact" />}
                         <span
                           className="text-[11px] font-bold px-2 py-0.5 rounded-full font-tabular tracking-wide whitespace-nowrap"
                           style={{ background: 'var(--color-primary-bg)', color: 'var(--color-forest)' }}
@@ -299,6 +302,11 @@ export default function PatientsClient({ canPrescribe }: { canPrescribe: boolean
                           {formatPatientId(patient.id)}
                         </span>
                       </div>
+                      {patient.whatsappUndeliverable && (
+                        <div className="mt-1">
+                          <WhatsAppWarningBadge variant="inline" />
+                        </div>
+                      )}
 
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1">
                         <span className="text-xs flex items-center gap-1 whitespace-nowrap" style={{ color: 'var(--color-sage)' }}>

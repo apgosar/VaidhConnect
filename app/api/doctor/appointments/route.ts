@@ -4,6 +4,7 @@ import { adminDb } from '@/lib/firebase/server'
 import { getSession } from '@/lib/auth/session'
 import { forbid } from '@/lib/auth/access'
 import { apiError } from '@/lib/errors'
+import { getUndeliverableWhatsAppPhones, isPatientWhatsAppUndeliverable } from '@/lib/whatsappStatus'
 
 // GET all doctor appointments (for calendar)
 export async function GET(request: Request) {
@@ -30,7 +31,10 @@ export async function GET(request: Request) {
     
     query = query.orderBy('startTime', 'asc')
 
-    const snapshot = await query.get()
+    const [snapshot, undeliverablePhones] = await Promise.all([
+      query.get(),
+      getUndeliverableWhatsAppPhones(db),
+    ])
     
     let appointmentsDocs = snapshot.docs.map((doc: any) => {
       const data = doc.data()
@@ -58,7 +62,17 @@ export async function GET(request: Request) {
         const pDoc = await db.col('patients').doc(apt.patientId).get()
         if (pDoc.exists) {
           const pd = pDoc.data() as any
-          patient = { id: pDoc.id, name: pd.name, phone: pd.phone, dob: pd.dob?.toDate(), gender: pd.gender }
+          patient = {
+            id: pDoc.id,
+            name: pd.name,
+            phone: pd.phone,
+            dob: pd.dob?.toDate(),
+            gender: pd.gender,
+            whatsappUndeliverable: isPatientWhatsAppUndeliverable(
+              { phone: pd.phone, whatsappUndeliverable: pd.whatsappUndeliverable },
+              undeliverablePhones
+            ),
+          }
         }
       }
 

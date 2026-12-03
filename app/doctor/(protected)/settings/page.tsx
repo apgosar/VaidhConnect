@@ -16,6 +16,7 @@ import { ShowcaseSection } from '@/components/doctor/settings/ShowcaseSection'
 import { BottomBarSection } from '@/components/doctor/settings/BottomBarSection'
 import { ImportPatientsSection } from '@/components/doctor/settings/ImportPatientsSection'
 import { VideosSection } from '@/components/doctor/settings/VideosSection'
+import { GoogleReviewsSection } from '@/components/doctor/settings/GoogleReviewsSection'
 import { PasswordSection } from '@/components/doctor/settings/PasswordSection'
 import { failureText, networkFailureText } from '@/lib/clientErrors'
 import { DEFAULT_MARGINS, type PrintMargins } from '@/lib/pdf/layout'
@@ -43,6 +44,8 @@ interface Doctor {
   letterheadPath?: string | null
   signaturePath?: string | null
   adviceOptions?: string[]
+  googlePlaceId?: string | null
+  showGoogleReviews?: boolean
 }
 
 export default function SettingsPage() {
@@ -254,6 +257,8 @@ function SettingsPageContent() {
           // Sent only once the doctor has made a list of their own; until then the starter list applies everywhere.
           ...(doctor.adviceOptions ? { adviceOptions: doctor.adviceOptions } : {}),
           theme: { primary: doctor.theme?.primary || null },
+          googlePlaceId: doctor.googlePlaceId ?? null,
+          showGoogleReviews: doctor.showGoogleReviews ?? true,
         }),
       })
 
@@ -748,6 +753,12 @@ function SettingsPageContent() {
       <ShowcaseSection />
       <BottomBarSection value={doctor.bottomNav} />
       <ImportPatientsSection />
+      <GoogleReviewsSection
+        clinicName={doctor.clinicName}
+        placeId={doctor.googlePlaceId}
+        showReviews={doctor.showGoogleReviews ?? true}
+        onChange={patch => setDoctor(p => (p ? { ...p, ...patch } : p))}
+      />
       <VideosSection links={doctor.youtubeLinks || []} onChange={links => setDoctor(p => (p ? { ...p, youtubeLinks: links } : p))} />
 
       {/* Products Catalog */}
