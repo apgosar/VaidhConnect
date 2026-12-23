@@ -1,5 +1,6 @@
 'use client'
 
+import { isRemoteVisit } from '@/lib/rxSettings'
 import { useState, useEffect } from 'react'
 import { format, addDays, subDays, parseISO, isSameDay, startOfDay, endOfDay } from 'date-fns'
 import Link from 'next/link'
@@ -15,7 +16,7 @@ interface Appointment {
   startTime: string
   endTime: string
   status: string
-  visitType?: string
+  visitType?: string; consultationType?: string
   chiefComplaint?: string
   patient: { id: string; name: string; phone: string; dob?: string | null; gender?: string; whatsappUndeliverable?: boolean }
   prescription?: { id: string } | null
@@ -264,7 +265,7 @@ export default function CalendarPage() {
                           <p className="font-semibold text-sm flex items-center gap-1.5 flex-wrap">
                             <Link href={`/doctor/appointments/${appt.id}`} className="after:absolute after:inset-0"><LangText>{appt.patient.name}</LangText></Link>
                             {tagOf(appt) && <span className="font-normal opacity-70">{tagOf(appt)}</span>}
-                            {appt.visitType === 'TELECONSULTATION' && (
+                            {isRemoteVisit(appt) && (
                               <span
                                 className="inline-flex items-center text-blue-600"
                                 title="Phone / video consultation"
@@ -374,7 +375,7 @@ export default function CalendarPage() {
                           <p className="font-semibold truncate"><LangText>{appt.patient.name}</LangText>{tagOf(appt) && <span className="font-normal opacity-70"> {tagOf(appt)}</span>}</p>
                           <div className="flex items-center gap-1 shrink-0">
                             {appt.patient.whatsappUndeliverable && <WhatsAppWarningBadge variant="compact" />}
-                            {appt.visitType === 'TELECONSULTATION' && (
+                            {isRemoteVisit(appt) && (
                               <span
                                 className="text-blue-600"
                                 title="Phone / video consultation"

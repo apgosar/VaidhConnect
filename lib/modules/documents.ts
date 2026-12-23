@@ -121,6 +121,9 @@ export async function renderPrescriptionPdf(tenant: Tenant, prescriptionId: stri
       diagnosis: rxData.diagnosis,
       medicines: (rxData.medicines ?? []) as Medicine[],
       notes: rxData.notes,
+      history: rxData.history,
+      vitals: rxData.vitals,
+      investigationsDone: rxData.investigationsDone,
       onExamination: rxData.onExamination,
       investigations: rxData.investigations,
       advice: Array.isArray(rxData.advice) ? rxData.advice : [],
@@ -129,12 +132,11 @@ export async function renderPrescriptionPdf(tenant: Tenant, prescriptionId: stri
     },
     patient: {
       name: String(patient.name ?? ''),
-      phone: String(patient.phone ?? ''),
       gender: genderLabel(patient.gender),
       // dates of birth are stored as UTC midnight; the prescription shows the age on the day of the visit, not the date itself
       age: patient.dob ? ageText(patient.dob.toDate().toISOString().slice(0, 10), ymdInTz(appt.startTime.toDate(), tenant.timezone)) : '',
     },
-    visit: { dateText, chiefComplaint: appt.chiefComplaint },
+    visit: { dateText, chiefComplaint: appt.chiefComplaint, consultationType: appt.consultationType },
   })
   return {
     buffer,
@@ -158,20 +160,23 @@ export async function renderSamplePrescriptionPdf(tenant: Tenant, mode: PrintMod
       id: 'SAMPLE000',
       diagnosis: 'Sample diagnosis',
       medicines: [
-        { name: 'Sample medicine A', dosage: '500 mg', frequency: 'Twice daily', duration: '5 days', instructions: 'After food' },
+        { name: 'Sample medicine A', genericName: 'Sample generic name', dosage: '1 tablet', frequency: '1-0-1', duration: '5 days', instructions: 'After food' },
         { name: 'Sample tapering medicine', dosage: '', frequency: '', duration: '', taper: { steps: [
           { dose: '40 mg', frequency: 'Once daily', days: 5 },
           { dose: '20 mg', frequency: 'Once daily', days: 5 },
           { dose: '10 mg', frequency: 'Once daily', days: 5 },
         ] } },
       ],
-      onExamination: 'BP 120/80 mmHg, pulse 76/min',
+      history: 'Sample history',
+      vitals: { pulse: '76', bp: '120/80', spo2: '98', rr: '16', temperature: '98.6' },
+      investigationsDone: 'Hb 12.5',
+      onExamination: 'Throat clear, chest clear',
       investigations: 'CBC, fasting sugar, HbA1c',
       advice: ['Avoid outside food', 'Drink plenty of water'],
       notes: 'This is a test page for checking spacing. It is not a real prescription.',
     },
-    patient: { name: 'Sample Patient', phone: '+91 98765 43210', age: '45 years', gender: 'Female' },
-    visit: { dateText: formatDateShortInTz(new Date(), tenant.timezone), chiefComplaint: 'Sample complaint' },
+    patient: { name: 'Sample Patient', age: '45 years', gender: 'Female' },
+    visit: { dateText: formatDateShortInTz(new Date(), tenant.timezone), chiefComplaint: 'Sample complaint', consultationType: 'At clinic' },
   })
   return { buffer, filename: `Print_test_${mode}.pdf` }
 }

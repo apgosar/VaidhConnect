@@ -8,6 +8,8 @@ import Image from 'next/image'
 import { Alert } from '@/components/ui/Alert'
 import { Switch } from '@/components/ui/Switch'
 import { PrintingSection } from '@/components/doctor/settings/PrintingSection'
+import { RxFieldsSection } from '@/components/doctor/settings/RxFieldsSection'
+import type { RxSettings } from '@/lib/rxSettings'
 import { AdviceSection } from '@/components/doctor/settings/AdviceSection'
 import { ClinicPhonesField } from '@/components/doctor/settings/ClinicPhonesField'
 import { clinicPhones } from '@/lib/clinicPhones'
@@ -44,6 +46,7 @@ interface Doctor {
   letterheadPath?: string | null
   signaturePath?: string | null
   adviceOptions?: string[]
+  rxSettings?: RxSettings
   googlePlaceId?: string | null
   showGoogleReviews?: boolean
 }
@@ -256,6 +259,7 @@ function SettingsPageContent() {
           printSettings: { ...DEFAULT_MARGINS, ...(doctor.printSettings ?? {}) },
           // Sent only once the doctor has made a list of their own; until then the starter list applies everywhere.
           ...(doctor.adviceOptions ? { adviceOptions: doctor.adviceOptions } : {}),
+          ...(doctor.rxSettings ? { rxSettings: doctor.rxSettings } : {}),
           theme: { primary: doctor.theme?.primary || null },
           googlePlaceId: doctor.googlePlaceId ?? null,
           showGoogleReviews: doctor.showGoogleReviews ?? true,
@@ -745,6 +749,8 @@ function SettingsPageContent() {
           </div>
         </div>
       </div>
+
+      <RxFieldsSection value={doctor.rxSettings} onChange={rxSettings => setDoctor(p => (p ? { ...p, rxSettings } : p))} />
 
       <AdviceSection value={doctor.adviceOptions} onChange={adviceOptions => setDoctor(p => (p ? { ...p, adviceOptions } : p))} />
 

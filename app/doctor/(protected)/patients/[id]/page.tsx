@@ -190,6 +190,7 @@ export default async function PatientHistoryPage({ params }: { params: Promise<{
             endTime: appt.endTime ? appt.endTime.toISOString() : null,
             status: appt.status,
             visitType: appt.visitType ?? null,
+            consultationType: appt.consultationType ?? null,
             chiefComplaint: appt.chiefComplaint ?? null,
             consultationNotes: appt.consultationNotes ?? null,
             prescription: appt.prescription

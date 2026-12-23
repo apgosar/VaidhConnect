@@ -19,6 +19,7 @@ import { PrescriptionFields } from '@/components/doctor/PrescriptionFields'
 import { SaveShareBar, type ShareState } from '@/components/doctor/SaveShareBar'
 import { HandwrittenRx } from '@/components/doctor/HandwrittenRx'
 import { PAYMENT_MODES } from '@/lib/constants'
+import { consultationLabel } from '@/lib/rxSettings'
 import { emptyRx, rxFromStored, rxHasContent, rxSnapshot, rxToPayload, type RxContent } from '@/lib/rxContent'
 import { readFailure, networkFailureText } from '@/lib/clientErrors'
 import { LangText } from '@/components/ui/LangText'
@@ -30,7 +31,7 @@ interface Patient {
   id: string; name: string; phone: string; dob: string; gender?: string; medicalHistory?: string; email?: string; dobApproximate?: boolean; whatsappUndeliverable?: boolean
 }
 interface Appointment {
-  id: string; startTime: string; endTime: string; status: string; visitType?: string;
+  id: string; startTime: string; endTime: string; status: string; visitType?: string; consultationType?: string;
   chiefComplaint?: string; consultationNotes?: string;
   patient: Patient;
   prescription?: { id: string }
@@ -110,7 +111,7 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
       setAppt(a)
       setNotes(a?.consultationNotes ?? '')
       // The complaint belongs to the visit (the patient may have given it when booking), so it is there before a prescription exists.
-      const stored = rxFromStored(a?.prescription, a?.chiefComplaint)
+      const stored = rxFromStored(a?.prescription, a?.chiefComplaint, a?.consultationType)
       setRx(stored)
       setSavedRx(a?.prescription ? rxSnapshot(stored) : '')
       if (a?.payment) {
@@ -286,7 +287,7 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {appt.visitType === 'TELECONSULTATION' && <span className="badge badge-blue">Phone / video</span>}
+          {consultationLabel(appt) && <span className="badge badge-blue">{consultationLabel(appt)}</span>}
           <span className={`badge ${
             appt.status === 'BOOKED' ? 'badge-blue' :
             appt.status === 'COMPLETED' ? 'badge-green' : 'badge-red'

@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState } from 'react'
 import { Minus, Plus, Trash2 } from 'lucide-react'
-import { DEFAULT_TAPER_STEP_DAYS, DURATION_CHOICES, FREQUENCY_CHOICES, type Medicine, type TaperStep } from '@/lib/constants'
+import { DEFAULT_TAPER_STEP_DAYS, DOSAGE_CHOICES, DURATION_CHOICES, FREQUENCY_CHOICES, type Medicine, type TaperStep } from '@/lib/constants'
 import { MAX_TAPER_STEPS, dayRangeLabel, taperSchedule, taperTotalDays } from '@/lib/taper'
 import { emptyMedicine } from '@/lib/rxContent'
 import { Chip, ChipRow } from '@/components/ui/Chip'
@@ -10,11 +10,14 @@ import { SuggestInput } from '@/components/ui/SuggestInput'
 
 export { emptyMedicine }
 
-interface Suggestion { name: string; dosage: string; frequency: string; duration: string; instructions?: string; taper?: Medicine['taper'] }
+interface Suggestion { name: string; genericName?: string; dosage: string; frequency: string; duration: string; instructions?: string; taper?: Medicine['taper'] }
+
+/** On a phone the dosage choices share the row's width, so all of them show without scrolling sideways. */
+const FIT = 'flex-1 px-1! sm:flex-none sm:px-3!'
 
 /** What a remembered medicine was last prescribed with, as one short line for the dropdown. */
 const summary = (s: Suggestion) =>
-  s.taper ? `Tapering · ${s.taper.steps.length} steps` : [s.dosage, s.frequency, s.duration].filter(Boolean).join(' · ')
+  [s.genericName, ...(s.taper ? [`Tapering · ${s.taper.steps.length} steps`] : [s.dosage, s.frequency, s.duration])].filter(Boolean).join(' · ')
 
 /**
  * The medicines part of a prescription: add and remove medicines, optional tapering doses, and suggestions
@@ -74,7 +77,7 @@ export function MedicineList({ medicines, onChange }: { medicines: Medicine[]; o
       if (idx !== i) return m
       const { taper: _old, ...rest } = m
       return {
-        ...rest, name: hit.name, dosage: hit.dosage, frequency: hit.frequency, duration: hit.duration,
+        ...rest, name: hit.name, genericName: hit.genericName ?? '', dosage: hit.dosage, frequency: hit.frequency, duration: hit.duration,
         instructions: hit.instructions ?? '',
         ...(hit.taper ? { taper: hit.taper } : {}),
       }
@@ -111,10 +114,15 @@ export function MedicineList({ medicines, onChange }: { medicines: Medicine[]; o
 
                 <div>
                   <label htmlFor={`${base}-name`} className="form-label">Medicine name</label>
-                  <SuggestInput id={`${base}-name`} className="form-input" placeholder="e.g. Paracetamol" value={med.name}
+                  <SuggestInput id={`${base}-name`} className="form-input" placeholder="e.g. Crocin 650" value={med.name}
                     onFocus={() => setTypingIn(i)} onChange={e => onNameChange(i, e.target.value)}
                     suggestions={typingIn === i ? suggestions.map(s => ({ key: s.name, primary: s.name, secondary: summary(s) })) : []}
                     onPick={name => pickSuggestion(i, name)} listLabel="Medicines used before" />
+                </div>
+
+                <div>
+                  <label htmlFor={`${base}-generic`} className="form-label">Generic name</label>
+                  <input id={`${base}-generic`} className="form-input" placeholder="e.g. Paracetamol 650 mg" maxLength={200} value={med.genericName ?? ''} onChange={e => updateMedicine(i, 'genericName', e.target.value)} />
                 </div>
 
                 {/* One choice, two clear buttons: easier to read than a tick box */}
@@ -149,11 +157,14 @@ export function MedicineList({ medicines, onChange }: { medicines: Medicine[]; o
                           <div>
                             <label htmlFor={`${sid}-dose`} className="form-label">Dose</label>
                             <input id={`${sid}-dose`} className="form-input" placeholder="e.g. 40 mg or 1 tablet" value={step.dose} onChange={e => updateStep(i, j, { dose: e.target.value })} />
+                            <ChipRow label="Common choices for dose">
+                              {DOSAGE_CHOICES.map(c => <Chip key={c} className={FIT} selected={step.dose === c} onClick={() => updateStep(i, j, { dose: c })}>{c}</Chip>)}
+                            </ChipRow>
                           </div>
 
                           <div>
                             <label htmlFor={`${sid}-freq`} className="form-label">How often</label>
-                            <input id={`${sid}-freq`} className="form-input" placeholder="e.g. Once daily" value={step.frequency} onChange={e => updateStep(i, j, { frequency: e.target.value })} />
+                            <input id={`${sid}-freq`} className="form-input" placeholder="e.g. 1-0-0" value={step.frequency} onChange={e => updateStep(i, j, { frequency: e.target.value })} />
                             <ChipRow label="Common choices for how often">
                               {FREQUENCY_CHOICES.map(c => <Chip key={c} selected={step.frequency === c} onClick={() => updateStep(i, j, { frequency: c })}>{c}</Chip>)}
                             </ChipRow>
@@ -201,10 +212,13 @@ export function MedicineList({ medicines, onChange }: { medicines: Medicine[]; o
                     <div>
                       <label htmlFor={`${base}-dose`} className="form-label">Dosage</label>
                       <input id={`${base}-dose`} className="form-input" placeholder="e.g. 500 mg or 1 tablet" value={med.dosage} onChange={e => updateMedicine(i, 'dosage', e.target.value)} />
+                      <ChipRow label="Common choices for dosage">
+                        {DOSAGE_CHOICES.map(c => <Chip key={c} className={FIT} selected={med.dosage === c} onClick={() => updateMedicine(i, 'dosage', c)}>{c}</Chip>)}
+                      </ChipRow>
                     </div>
                     <div>
                       <label htmlFor={`${base}-freq`} className="form-label">How often</label>
-                      <input id={`${base}-freq`} className="form-input" placeholder="e.g. Twice daily" value={med.frequency} onChange={e => updateMedicine(i, 'frequency', e.target.value)} />
+                      <input id={`${base}-freq`} className="form-input" placeholder="e.g. 1-0-1" value={med.frequency} onChange={e => updateMedicine(i, 'frequency', e.target.value)} />
                       <ChipRow label="Common choices for how often">
                         {FREQUENCY_CHOICES.map(c => <Chip key={c} selected={med.frequency === c} onClick={() => updateMedicine(i, 'frequency', c)}>{c}</Chip>)}
                       </ChipRow>

@@ -1,11 +1,16 @@
 'use client'
 
-import { useId } from 'react'
+import { useEffect, useId, useState } from 'react'
+import { isRemoteVisit } from '@/lib/rxSettings'
 import { INVESTIGATION_CHOICES } from '@/lib/constants'
 import { addDaysYmd } from '@/lib/time'
 import type { RxContent } from '@/lib/rxContent'
 import { MedicineList } from '@/components/doctor/MedicineList'
-import { useAdviceOptions } from '@/components/doctor/useAdviceOptions'
+import { ComplaintField } from '@/components/doctor/ComplaintField'
+import { fillFromPast, undoFill, type PastRx, type Treatment } from '@/lib/pastRx'
+import { useRxOptions } from '@/components/doctor/useRxOptions'
+import { MAX_VITAL_LENGTH, VITALS, cleanVitals, vitalsText } from '@/lib/vitals'
+import { Disclosure } from '@/components/ui/Disclosure'
 import { Chip, ChipRow } from '@/components/ui/Chip'
 
 /** How soon the patient should come back, as one-tap choices next to the date. */
@@ -15,20 +20,46 @@ const FOLLOW_UP_CHOICES = [['3 days', 3], ['1 week', 7], ['1 month', 30], ['3 mo
 const tokens = (s: string) => s.split(/[,\n]/).map(t => t.trim()).filter(Boolean)
 
 /**
- * What a prescription says: complaint, examination, diagnosis, medicines, investigations, advice, follow-up and notes.
+ * What a prescription says, from the consultation type and complaint to the medicines, advice and follow-up.
+ * Vitals, history, investigations done and consultation type appear only when the clinic uses them (Settings).
  * One component for the appointment page and Quick prescription, so the two can never drift apart.
  * `baseDate` (YYYY-MM-DD) is the day the follow-up choices count from: the visit.
  */
-export function PrescriptionFields({ value, onChange, baseDate }: {
+export function PrescriptionFields({ value, onChange, baseDate, remote = false }: {
   value: RxContent
   onChange: (patch: Partial<RxContent>) => void
   baseDate: string
+  /** A consultation by phone or video: starts with the clinic's teleconsultation option chosen, so the printout says so. */
+  remote?: boolean
 }) {
   const uid = useId()
-  const adviceList = useAdviceOptions()
+  const { advice: adviceList, settings } = useRxOptions()
+  // A field the clinic has since turned off still shows on a prescription that already has it filled in, so nothing is hidden.
+  const [had] = useState(() => ({
+    vitals: !!cleanVitals(value.vitals), history: !!value.history, investigationsDone: !!value.investigationsDone, consultationType: !!value.consultationType,
+  }))
+  const shows = (field: keyof typeof had) => had[field] || !!settings?.[field]
+  // Once, when the clinic's options arrive (the choices are not on screen before that). The doctor can still change or clear it.
+  useEffect(() => {
+    if (!remote || !settings?.consultationType || value.consultationType) return
+    const option = settings.consultationTypes.find(t => isRemoteVisit({ consultationType: t }))
+    if (option) onChange({ consultationType: option })
+    // runs when the settings arrive, not on every edit
+  }, [settings])
+  // Likewise a consultation type that is no longer on the list.
+  const typeList = settings?.consultationTypes ?? []
+  const typeChoices = value.consultationType && !typeList.includes(value.consultationType) ? [...typeList, value.consultationType] : typeList
   // Advice already ticked on this prescription stays visible even if the clinic has since removed it from its list.
   const adviceChoices = [...adviceList, ...value.advice.filter(a => !adviceList.some(o => o.toLowerCase() === a.toLowerCase()))]
   const toggleAdvice = (a: string) => onChange({ advice: value.advice.includes(a) ? value.advice.filter(x => x !== a) : [...value.advice, a] })
+
+  // The past prescription last chosen from the complaint box: what it filled in, and what was there before.
+  const [fill, setFill] = useState<{ complaint: string; filled: Partial<Treatment>; before: Treatment; kept: boolean } | null>(null)
+  const applyPast = (past: PastRx, complaint: string) => {
+    const { patch, kept } = fillFromPast(value, past, fill?.filled)
+    onChange(patch)
+    setFill({ complaint, filled: { ...fill?.filled, ...patch }, before: fill?.before ?? value, kept: kept.length > 0 })
+  }
 
   const hasTest = (t: string) => tokens(value.investigations).some(x => x.toLowerCase() === t.toLowerCase())
   const toggleTest = (t: string) => onChange({
@@ -39,16 +70,72 @@ export function PrescriptionFields({ value, onChange, baseDate }: {
     <>
       <p className="text-xs text-slate-500">All fields are optional. Fill in at least one to save the prescription.</p>
 
+      {shows('consultationType') && (
+        <div className="form-group">
+          <p id={`${uid}-ct`} className="form-label">Consultation type</p>
+          <div role="group" aria-labelledby={`${uid}-ct`} className="flex flex-wrap gap-1.5">
+            {/* One at a time; tapping the chosen one again clears it */}
+            {typeChoices.map(t => <Chip key={t} selected={value.consultationType === t} className="whitespace-normal text-left"
+              onClick={() => onChange({ consultationType: value.consultationType === t ? '' : t })}>{t}</Chip>)}
+          </div>
+        </div>
+      )}
+
       <div className="form-group">
         <label htmlFor={`${uid}-cc`} className="form-label">Chief complaint</label>
-        <textarea id={`${uid}-cc`} className="form-textarea" value={value.chiefComplaint} onChange={e => onChange({ chiefComplaint: e.target.value })}
-          placeholder="Why the patient came, e.g. Fever and headache for 3 days" maxLength={500} rows={2} />
+        <ComplaintField id={`${uid}-cc`} value={value.chiefComplaint} onChange={chiefComplaint => onChange({ chiefComplaint })} onPickPast={applyPast} />
+        <div role="status">
+          {fill && (
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+              <p className="flex-1" style={{ minWidth: '12rem' }}>
+                Filled in from a past prescription for {fill.complaint}. Check the medicines and doses for this patient.
+                {fill.kept && ' What you had already written was kept.'}
+              </p>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => { onChange(undoFill(value, fill.filled, fill.before)); setFill(null) }}>Undo</button>
+            </div>
+          )}
+        </div>
       </div>
+
+      {(shows('history') || shows('vitals') || shows('investigationsDone')) && (
+        // Closed until needed, so the form stays short; what is already filled in shows on the closed row.
+        <div className="divide-y divide-slate-200 rounded-lg border border-slate-300 bg-white">
+          {shows('history') && (
+            <Disclosure title="History" summary={value.history.trim()}>
+              <label htmlFor={`${uid}-hx`} className="sr-only">History details</label>
+              <textarea id={`${uid}-hx`} className="form-textarea" value={value.history} onChange={e => onChange({ history: e.target.value })}
+                placeholder="e.g. Diabetic for 5 years, allergic to penicillin" maxLength={2000} rows={2} />
+            </Disclosure>
+          )}
+          {shows('vitals') && (
+            <Disclosure title="Vitals" summary={vitalsText(value.vitals)}>
+              <div role="group" aria-label="Vitals" className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {VITALS.map(v => (
+                  <div key={v.key}>
+                    <label htmlFor={`${uid}-v-${v.key}`} className="text-xs font-medium text-slate-600">{v.label} <span className="font-normal text-slate-500">({v.unit})</span></label>
+                    <input id={`${uid}-v-${v.key}`} className="form-input" placeholder={v.placeholder} maxLength={MAX_VITAL_LENGTH} autoComplete="off"
+                      // BP needs a "/", which a phone's number pad does not have
+                      inputMode={v.key === 'bp' ? 'text' : 'decimal'}
+                      value={value.vitals[v.key]} onChange={e => onChange({ vitals: { ...value.vitals, [v.key]: e.target.value } })} />
+                  </div>
+                ))}
+              </div>
+            </Disclosure>
+          )}
+          {shows('investigationsDone') && (
+            <Disclosure title="Investigations done" summary={value.investigationsDone.trim()}>
+              <label htmlFor={`${uid}-invd`} className="sr-only">Investigations done, with results</label>
+              <textarea id={`${uid}-invd`} className="form-textarea" value={value.investigationsDone} onChange={e => onChange({ investigationsDone: e.target.value })}
+                placeholder="Tests already done and their results, e.g. Hb 11.2, HbA1c 7.1" maxLength={1000} rows={2} />
+            </Disclosure>
+          )}
+        </div>
+      )}
 
       <div className="form-group">
         <label htmlFor={`${uid}-oe`} className="form-label">On examination (O/E)</label>
         <textarea id={`${uid}-oe`} className="form-textarea" value={value.onExamination} onChange={e => onChange({ onExamination: e.target.value })}
-          placeholder="e.g. BP 120/80 mmHg, pulse 76/min, SpO2 98%, temperature 99.2 F" maxLength={1000} rows={2} />
+          placeholder={shows('vitals') ? 'e.g. Throat congested, chest clear' : 'e.g. BP 120/80 mmHg, pulse 76/min, SpO2 98%, temperature 99.2 F'} maxLength={1000} rows={2} />
       </div>
 
       <div className="form-group">

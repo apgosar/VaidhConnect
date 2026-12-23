@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { Calendar, FileText, CreditCard, ChevronRight, ExternalLink, Video } from 'lucide-react'
+import { consultationLabel, isRemoteVisit } from '@/lib/rxSettings'
 import { formatDate, durationLabel } from '@/lib/slots'
 
 export interface HistoryAppointment {
@@ -10,6 +11,7 @@ export interface HistoryAppointment {
   endTime?: string | null
   status: string
   visitType?: string | null
+  consultationType?: string | null
   chiefComplaint?: string | null
   consultationNotes?: string | null
   prescription?: {
@@ -81,14 +83,17 @@ export default function AppointmentHistoryList({
                       {appt.startTime ? formatDate(appt.startTime) : '—'}
                       {dur && ` · ${dur}`}
                     </p>
-                    {appt.visitType === 'TELECONSULTATION' && (
+                    {isRemoteVisit(appt) && (
                       <span
                         className="inline-flex items-center text-blue-600"
-                        title="Phone / video consultation"
-                        aria-label="Phone / video consultation"
+                        title={consultationLabel(appt)}
+                        aria-label={consultationLabel(appt)}
                       >
                         <Video size={14} aria-hidden="true" />
                       </span>
+                    )}
+                    {appt.consultationType && !isRemoteVisit(appt) && (
+                      <span className="text-xs" style={{ color: 'var(--color-sage)' }}>{appt.consultationType}</span>
                     )}
                     <span className={`status-${appt.status.toLowerCase()}`}>
                       {appt.status}

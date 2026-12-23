@@ -23,7 +23,7 @@ const PNG_1PX = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPh
 
 const baseDoc = (over: Partial<PrescriptionDocProps> = {}): PrescriptionDocProps => ({
   prescription: { id: 'rx123456789', diagnosis: 'Viral fever', medicines: [{ name: 'Paracetamol', dosage: '500 mg', frequency: 'Twice daily', duration: '3 days', instructions: 'After food' }], notes: 'Rest' },
-  patient: { name: 'Asha Rao', phone: '+919800000001', age: '36 years' },
+  patient: { name: 'Asha Rao', age: '36 years' },
   visit: { dateText: '02 Nov 2026', chiefComplaint: 'Fever' },
   doctor: { name: 'Shah', clinicName: 'Shah Clinic', qualifications: 'MBBS', address: 'MG Road', phone: '+919900000000' },
   ...over,
@@ -61,7 +61,7 @@ describe('prescription document', () => {
 
   it('renders when there is no date of birth, diagnosis, notes or logo', async () => {
     const buf = await renderToBuffer(PrescriptionDocument(baseDoc({
-      patient: { name: 'Asha Rao', phone: '+919800000001' },
+      patient: { name: 'Asha Rao' },
       prescription: { id: 'rx1', medicines: [] },
       visit: { dateText: '02 Nov 2026' },
     })))
@@ -70,7 +70,7 @@ describe('prescription document', () => {
 
   it('draws Gujarati and Hindi text with the bundled fonts', async () => {
     const buf = await renderToBuffer(PrescriptionDocument(baseDoc({
-      patient: { name: 'આશા રાવ', phone: '+919800000001', age: '36 years' },
+      patient: { name: 'આશા રાવ', age: '36 years' },
       prescription: { id: 'rx1', diagnosis: 'बुखार', medicines: [{ name: 'દવા', dosage: '1', frequency: '₹', duration: '3', instructions: 'ખાધા પછી' }], notes: 'आराम करें' },
     })))
     const text = asText(buf)
@@ -138,7 +138,7 @@ describe('the chief complaint on the prescription', () => {
   })
 
   it('shows the gender next to the age, and nothing when it is not recorded', () => {
-    const t = textOf(PrescriptionDocument(baseDoc({ patient: { name: 'Asha Rao', phone: '+919800000001', age: '36 years', gender: 'Female' } }))).join(' ')
+    const t = textOf(PrescriptionDocument(baseDoc({ patient: { name: 'Asha Rao', age: '36 years', gender: 'Female' } }))).join(' ')
     expect(t).toContain('GENDER')
     expect(t).toContain('Female')
     expect(words({})).not.toContain('GENDER')
@@ -174,7 +174,7 @@ describe('rendering from saved data', () => {
 
   it('puts the patient age on the prescription, worked out for the day of the visit, and never their date of birth', async () => {
     await renderPrescriptionPdf(tenant, 'rx1') // born 1 May 1990, visit 2 Nov 2026
-    expect(h.lastRx.patient).toEqual({ name: 'Asha Rao', phone: '+919800000001', age: '36 years', gender: '' })
+    expect(h.lastRx.patient).toEqual({ name: 'Asha Rao', age: '36 years', gender: '' })
     expect(JSON.stringify(h.lastRx.patient)).not.toContain('1990')
     expect(h.lastRx.visit.chiefComplaint).toBe('Fever')
   })

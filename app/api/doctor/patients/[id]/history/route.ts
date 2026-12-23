@@ -71,6 +71,7 @@ export async function GET(
           endTime: aptData.endTime?.toDate()?.toISOString() ?? null,
           status: aptData.status as string,
           visitType: aptData.visitType ?? null,
+          consultationType: aptData.consultationType ?? null,
           chiefComplaint: aptData.chiefComplaint ?? null,
           consultationNotes: aptData.consultationNotes ?? null,
           prescription,

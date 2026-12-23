@@ -118,7 +118,7 @@ function textOf(node: any): string[] {
 }
 const doc = (prescription: Partial<PrescriptionDocProps['prescription']> = {}): PrescriptionDocProps => ({
   prescription: { id: 'rx12345678', diagnosis: 'Flu', medicines: [med], ...prescription },
-  patient: { name: 'Asha Rao', phone: '+919800000001', age: '36 years' },
+  patient: { name: 'Asha Rao', age: '36 years' },
   visit: { dateText: '02 Nov 2026' },
   doctor: { name: 'A', clinicName: 'Clinic' },
 })

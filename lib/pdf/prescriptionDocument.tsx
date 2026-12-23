@@ -1,6 +1,7 @@
 import { Document, Page, Text, View, Image, StyleSheet } from '@react-pdf/renderer'
 import type { Medicine } from '@/lib/constants'
 import { dayRangeLabel, taperSchedule } from '@/lib/taper'
+import { vitalsRows, type VitalsInput } from '@/lib/vitals'
 import { Txt, accentOf, printableRegistration, type PdfImage } from './common'
 import { FONT_LATIN } from './fonts'
 import { mmToPt, STANDARD_LAYOUT, type PdfLayout } from './layout'
@@ -21,6 +22,9 @@ const styles = StyleSheet.create({
   fieldLabel: { fontSize: 8, color: '#94a3b8', marginBottom: 2 },
   fieldValue: { fontSize: 10, fontWeight: 700 },
   diagnosisBox: { backgroundColor: '#EFF6FF', borderRadius: 6, padding: 10, marginBottom: 16 },
+  vitals: { width: 170, alignSelf: 'flex-start', borderWidth: 1, borderStyle: 'solid', borderColor: '#e2e8f0', borderRadius: 4, marginBottom: 12 },
+  vitalsTitle: { color: 'white', fontSize: 9, fontWeight: 700, paddingVertical: 4, paddingHorizontal: 8, borderTopLeftRadius: 3, borderTopRightRadius: 3 },
+  vitalsRow: { flexDirection: 'row', paddingVertical: 4, paddingHorizontal: 8 },
   medHeader: { flexDirection: 'row', borderRadius: 4, paddingVertical: 5, paddingHorizontal: 8, marginBottom: 4 },
   medHeaderCell: { color: 'white', fontWeight: 700, fontSize: 9 },
   medRow: { flexDirection: 'row', paddingVertical: 5, paddingHorizontal: 8, borderBottomWidth: 1, borderBottomStyle: 'solid', borderBottomColor: '#f1f5f9' },
@@ -38,9 +42,10 @@ const styles = StyleSheet.create({
 })
 
 export interface PrescriptionDocProps {
-  prescription: { id: string; diagnosis?: string | null; medicines: Medicine[]; notes?: string | null; onExamination?: string | null; investigations?: string | null; advice?: string[]; adviceOther?: string | null; /** Already formatted, e.g. "12 Nov 2026". */ followUpText?: string }
-  patient: { name: string; phone: string; /** Their age at the visit, already worded ("36 years"); empty when unknown. */ age?: string; /** "Male", "Female" or "Other"; empty when not recorded. */ gender?: string }
-  visit: { /** Already formatted in the clinic's timezone. */ dateText: string; chiefComplaint?: string | null }
+  prescription: { id: string; diagnosis?: string | null; medicines: Medicine[]; notes?: string | null; history?: string | null; vitals?: VitalsInput | null; investigationsDone?: string | null; onExamination?: string | null; investigations?: string | null; advice?: string[]; adviceOther?: string | null; /** Already formatted, e.g. "12 Nov 2026". */ followUpText?: string }
+  /** The patient's number is deliberately not printed. */
+  patient: { name: string; /** Their age at the visit, already worded ("36 years"); empty when unknown. */ age?: string; /** "Male", "Female" or "Other"; empty when not recorded. */ gender?: string }
+  visit: { /** Already formatted in the clinic's timezone. */ dateText: string; chiefComplaint?: string | null; consultationType?: string | null }
   doctor: {
     name: string
     clinicName: string
@@ -57,6 +62,16 @@ export interface PrescriptionDocProps {
   layout?: PdfLayout
 }
 
+/** The medicine's name with its generic name, when given, in smaller type below. */
+function MedicineName({ med }: { med: Medicine }) {
+  return (
+    <View style={styles.col1}>
+      <Txt style={[styles.medCell, { fontWeight: 700 }]}>{med.name}</Txt>
+      {med.genericName?.trim() ? <Txt style={{ fontSize: 8, color: '#64748b', marginTop: 1 }}>{med.genericName.trim()}</Txt> : null}
+    </View>
+  )
+}
+
 function MedicineRow({ med, index }: { med: Medicine; index: number }) {
   const shade = index % 2 === 1 ? { backgroundColor: '#f8fafc' } : {}
   const steps = med.taper?.steps?.length ? taperSchedule(med.taper.steps) : null
@@ -64,7 +79,7 @@ function MedicineRow({ med, index }: { med: Medicine; index: number }) {
   if (!steps) {
     return (
       <View wrap={false} style={[styles.medRow, shade]}>
-        <Txt style={[styles.medCell, styles.col1, { fontWeight: 700 }]}>{med.name}</Txt>
+        <MedicineName med={med} />
         <Txt style={[styles.medCell, styles.col2]}>{med.dosage}</Txt>
         <Txt style={[styles.medCell, styles.col3]}>{med.frequency}</Txt>
         <Txt style={[styles.medCell, styles.col4]}>{med.duration}</Txt>
@@ -77,7 +92,7 @@ function MedicineRow({ med, index }: { med: Medicine; index: number }) {
   return (
     <View wrap={false} style={[{ paddingVertical: 5, borderBottomWidth: 1, borderBottomStyle: 'solid', borderBottomColor: '#f1f5f9' }, shade]}>
       <View style={{ flexDirection: 'row', paddingHorizontal: 8, marginBottom: 2 }}>
-        <Txt style={[styles.medCell, styles.col1, { fontWeight: 700 }]}>{med.name}</Txt>
+        <MedicineName med={med} />
         <Text style={[styles.medCell, { width: '55%', color: '#64748b' }]}>{`Tapering dose, ${steps[steps.length - 1].to} days in all`}</Text>
         <Txt style={[styles.medCell, styles.col5]}>{med.instructions}</Txt>
       </View>
@@ -99,10 +114,12 @@ export function PrescriptionDocument({ prescription, patient, visit, doctor, lay
   const registration = printableRegistration(doctor.registrationNumber)
   const adviceLines = [...(prescription.advice ?? []), ...(prescription.adviceOther ?? '').split(/\r?\n/)].filter(a => a.trim())
 
+  const vitals = vitalsRows(prescription.vitals)
+
   // Our own header and footer are used only when nothing else says who the clinic is.
   const ownBranding = layout.mode === 'standard' && !layout.letterhead
   const pagePadding = ownBranding
-    ? { padding: 40 }
+    ? { padding: 40, paddingBottom: 60 } // the footer line sits 50pt up; text must stop above it
     : {
         paddingTop: mmToPt(layout.margins.top), paddingBottom: mmToPt(layout.margins.bottom),
         paddingLeft: mmToPt(layout.margins.left), paddingRight: mmToPt(layout.margins.right),
@@ -164,26 +181,55 @@ export function PrescriptionDocument({ prescription, patient, visit, doctor, lay
               <Text style={styles.fieldValue}>{patient.gender}</Text>
             </View>
           ) : null}
-          <View style={styles.patientField}>
-            <Text style={styles.fieldLabel}>CONTACT</Text>
-            <Text style={styles.fieldValue}>{patient.phone}</Text>
-          </View>
+          {/* On record for the doctor: whether the patient was seen in person or by phone or video */}
+          {visit.consultationType?.trim() ? (
+            <View style={styles.patientField}>
+              <Text style={styles.fieldLabel}>CONSULTATION TYPE</Text>
+              <Txt style={styles.fieldValue}>{visit.consultationType.trim()}</Txt>
+            </View>
+          ) : null}
         </View>
 
-        {/* Only when there is something to say: no empty heading */}
-        {visit.chiefComplaint?.trim() ? (
-          <View style={{ marginBottom: 12 }}>
-            <Text style={styles.sectionTitle}>Chief Complaint</Text>
-            <Txt style={{ fontSize: 10, color: '#475569' }}>{visit.chiefComplaint.trim()}</Txt>
+        {/* What was found, with the vitals as a small table on the right. Only what was filled in: no empty headings */}
+        <View style={{ flexDirection: 'row', gap: 16 }}>
+          <View style={{ flex: 1 }}>
+            {visit.chiefComplaint?.trim() ? (
+              <View style={{ marginBottom: 12 }}>
+                <Text style={styles.sectionTitle}>Chief Complaint</Text>
+                <Txt style={{ fontSize: 10, color: '#475569' }}>{visit.chiefComplaint.trim()}</Txt>
+              </View>
+            ) : null}
+            {prescription.history?.trim() ? (
+              <View style={{ marginBottom: 12 }}>
+                <Text style={styles.sectionTitle}>History</Text>
+                <Txt style={{ fontSize: 10, color: '#475569' }}>{prescription.history.trim()}</Txt>
+              </View>
+            ) : null}
+            {prescription.investigationsDone?.trim() ? (
+              <View style={{ marginBottom: 12 }}>
+                <Text style={styles.sectionTitle}>Investigations Done</Text>
+                <Txt style={{ fontSize: 10, color: '#475569' }}>{prescription.investigationsDone.trim()}</Txt>
+              </View>
+            ) : null}
+            {prescription.onExamination?.trim() ? (
+              <View style={{ marginBottom: 12 }}>
+                <Text style={styles.sectionTitle}>On Examination (O/E)</Text>
+                <Txt style={{ fontSize: 10, color: '#475569' }}>{prescription.onExamination.trim()}</Txt>
+              </View>
+            ) : null}
           </View>
-        ) : null}
-
-        {prescription.onExamination?.trim() ? (
-          <View style={{ marginBottom: 12 }}>
-            <Text style={styles.sectionTitle}>On Examination (O/E)</Text>
-            <Txt style={{ fontSize: 10, color: '#475569' }}>{prescription.onExamination.trim()}</Txt>
-          </View>
-        ) : null}
+          {vitals.length > 0 ? (
+            <View style={styles.vitals} wrap={false}>
+              <Text style={[styles.vitalsTitle, { backgroundColor: accent }]}>Vitals</Text>
+              {vitals.map((v, i) => (
+                <View key={v.label} style={[styles.vitalsRow, i > 0 ? { borderTopWidth: 1, borderTopStyle: 'solid', borderTopColor: '#e2e8f0' } : {}]}>
+                  <Text style={{ width: '45%', fontSize: 9, color: '#64748b' }}>{v.label}</Text>
+                  <Txt style={{ width: '55%', fontSize: 9, fontWeight: 700 }}>{v.value}</Txt>
+                </View>
+              ))}
+            </View>
+          ) : null}
+        </View>
 
         {prescription.diagnosis ? (
           <View style={styles.diagnosisBox}>

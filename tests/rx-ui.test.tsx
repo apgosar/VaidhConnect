@@ -34,6 +34,7 @@ function stubServer(over: { appointment?: object; share?: () => Response; save?:
       return Response.json({ prescription: { id: 'rx1' } }, { status: 201 })
     }
     if (url === '/api/prescriptions/rx1/whatsapp') return over.share ? over.share() : Response.json({ ok: true, to: '+91*******001' })
+    if (url === '/api/prescriptions/complaints') return Response.json({ complaints: [] })
     if (url.startsWith('/api/prescriptions/medicines')) return Response.json({ medicines: [] })
     throw new Error('unexpected request ' + url)
   }))
@@ -311,10 +312,10 @@ describe('tapering doses on a phone', () => {
     const user = userEvent.setup(); render(<Harness />)
     await user.click(screen.getByRole('button', { name: 'Tapering dose' }))
     const first = screen.getByRole('group', { name: 'Step 1' })
-    await user.click(within(first).getByRole('button', { name: 'Twice daily' }))
-    expect(meds()[0].taper!.steps[0].frequency).toBe('Twice daily')
+    await user.click(within(first).getByRole('button', { name: '1-0-1' }))
+    expect(meds()[0].taper!.steps[0].frequency).toBe('1-0-1')
     await user.click(screen.getByRole('button', { name: /Add next step/ }))
-    expect(meds()[0].taper!.steps[1]).toMatchObject({ dose: '', frequency: 'Twice daily', days: 5 })
+    expect(meds()[0].taper!.steps[1]).toMatchObject({ dose: '', frequency: '1-0-1', days: 5 })
   })
 
   it('removes a step, but never the last one', async () => {
@@ -337,9 +338,9 @@ describe('tapering doses on a phone', () => {
 
   it('fills the usual answers for a fixed dose with one tap', async () => {
     const user = userEvent.setup(); render(<Harness />)
-    await user.click(screen.getByRole('button', { name: 'Thrice daily' }))
+    await user.click(screen.getByRole('button', { name: '1-1-1' }))
     await user.click(screen.getByRole('button', { name: '5 days' }))
-    expect(meds()[0]).toMatchObject({ frequency: 'Thrice daily', duration: '5 days' })
+    expect(meds()[0]).toMatchObject({ frequency: '1-1-1', duration: '5 days' })
   })
 })
 

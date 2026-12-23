@@ -11,6 +11,7 @@ import { isUsablePrimary } from '@/lib/tenant/theme'
 import { FieldValue } from 'firebase-admin/firestore'
 import { apiError } from '@/lib/errors'
 import { cleanAdviceOptions } from '@/lib/advice'
+import { cleanRxSettings } from '@/lib/rxSettings'
 import { cleanBottomNav } from '@/lib/bottomNav'
 import { cleanClinicPhones, MAX_CLINIC_PHONES } from '@/lib/clinicPhones'
 import { MAX_ADVICE_LENGTH, MAX_ADVICE_OPTIONS } from '@/lib/constants'
@@ -191,7 +192,7 @@ export async function PATCH(request: Request) {
       enableChiefComplaint, enableMedicalHistory,
       consultationFee, followUpFee, summaryHour,
       printSettings, removeLetterhead, removeSignature, adviceOptions, phones, bottomNav,
-      googlePlaceId, showGoogleReviews,
+      googlePlaceId, showGoogleReviews, rxSettings,
     } = body
 
     const updateData: Record<string, unknown> = {}
@@ -274,6 +275,13 @@ export async function PATCH(request: Request) {
       const list = cleanAdviceOptions(adviceOptions)
       if (!list) return Response.json({ error: `Advice can have at most ${MAX_ADVICE_OPTIONS} items of ${MAX_ADVICE_LENGTH} characters each` }, { status: 400 })
       updateData.adviceOptions = list
+    }
+
+    // Which optional prescription fields are used, and the consultation types to choose from.
+    if (rxSettings !== undefined) {
+      const cleaned = cleanRxSettings(rxSettings)
+      if (typeof cleaned === 'string') return Response.json({ error: cleaned }, { status: 400 })
+      updateData.rxSettings = cleaned
     }
 
     // Spacing, in mm, left clear for a letterhead's printed artwork.

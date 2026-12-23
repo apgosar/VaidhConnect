@@ -9,6 +9,7 @@ import type { Medicine } from '../constants'
  */
 export interface CatalogEntry {
   name: string
+  genericName?: string
   dosage: string
   frequency: string
   duration: string
@@ -31,10 +32,12 @@ export async function rememberMedicines(db: TenantDb, medicines: Medicine[], alr
     if (!key || seen.has(key)) continue
     seen.add(key)
     const ref = db.col('medicine_catalog').doc(idFor(key))
-    const prev = (await ref.get()).data() as { uses?: number } | undefined
+    const prev = (await ref.get()).data() as { uses?: number; genericName?: string | null } | undefined
     const entry: Record<string, unknown> = {
       name: m.name.trim(),
       nameLower: key,
+      // A name filled in once is kept, even if a later prescription leaves it out.
+      genericName: m.genericName?.trim() || prev?.genericName || null,
       // The latest way it was prescribed is what gets suggested next time.
       dosage: m.dosage ?? '',
       frequency: m.frequency ?? '',
@@ -66,6 +69,7 @@ export async function searchMedicines(db: TenantDb, query: string): Promise<Cata
     .slice(0, LIMIT)
     .map((e: any): CatalogEntry => ({
       name: e.name,
+      genericName: e.genericName ?? undefined,
       dosage: e.dosage ?? '',
       frequency: e.frequency ?? '',
       duration: e.duration ?? '',

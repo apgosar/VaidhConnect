@@ -5,6 +5,7 @@ import { rxHasContent } from '@/lib/rxContent'
 import { savePrescription, type PrescriptionInput } from '@/lib/modules/prescriptions'
 import { dobFromAge, ymdInTz } from '@/lib/time'
 import type { Gender } from '@/lib/gender'
+import type { VitalsInput } from '@/lib/vitals'
 
 export { dobFromAge }
 
@@ -20,6 +21,10 @@ export interface QuickConsultInput {
   gender?: Gender
   /** Why the patient called; printed on the prescription. */
   chiefComplaint?: string | null
+  consultationType?: string | null
+  history?: string | null
+  vitals?: VitalsInput | null
+  investigationsDone?: string | null
   onExamination?: string | null
   diagnosis?: string | null
   medicines: Medicine[]
@@ -88,6 +93,7 @@ export async function createQuickConsult(tenant: Tenant, actorUid: string, input
     status: 'COMPLETED',
     visitType: 'TELECONSULTATION',
     chiefComplaint: input.chiefComplaint?.trim() || null,
+    consultationType: input.consultationType?.trim() || null,
     // Nothing to remind anyone about: the visit has already happened.
     reminderSent24h: true,
     reminderSent1h: true,
@@ -99,6 +105,10 @@ export async function createQuickConsult(tenant: Tenant, actorUid: string, input
   const rx: PrescriptionInput = {
     appointmentId: apptRef.id,
     patientId,
+    chiefComplaint: input.chiefComplaint,
+    history: input.history,
+    vitals: input.vitals,
+    investigationsDone: input.investigationsDone,
     onExamination: input.onExamination,
     diagnosis: input.diagnosis ?? null,
     medicines: input.medicines.filter(m => m.name.trim()),

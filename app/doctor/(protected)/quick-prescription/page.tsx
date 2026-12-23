@@ -135,7 +135,7 @@ export default function QuickPrescriptionPage() {
 
       <section className="card p-5 space-y-5" aria-labelledby="qp-rx">
         <h2 id="qp-rx" className="font-semibold text-slate-800">Prescription</h2>
-        <PrescriptionFields value={rx} onChange={patch => setRx(prev => ({ ...prev, ...patch }))} baseDate={today} />
+        <PrescriptionFields remote value={rx} onChange={patch => setRx(prev => ({ ...prev, ...patch }))} baseDate={today} />
       </section>
 
       <SaveShareBar

@@ -87,6 +87,7 @@ class FakeQuery {
   constructor(protected firestore: FakeFirestore, protected path: string, protected filters: Array<[string, string, any]> = [], protected max?: number) {}
   where(field: string, op: string, value: any) { return new FakeQuery(this.firestore, this.path, [...this.filters, [field, op, value]], this.max) }
   orderBy() { return this }
+  select(..._fields: string[]) { return this }
   limit(n: number) { return new FakeQuery(this.firestore, this.path, this.filters, n) }
   async get() {
     let docs = [...this.firestore.coll(this.path).entries()]

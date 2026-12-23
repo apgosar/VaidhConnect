@@ -61,6 +61,8 @@ export interface TaperStep {
 
 export interface Medicine {
   name: string
+  /** The generic (salt) name, e.g. "Paracetamol" for a brand. */
+  genericName?: string
   dosage: string
   frequency: string
   duration: string
@@ -84,6 +86,8 @@ export const MAX_ADVICE_LENGTH = 200
 
 /** One-tap additions next to the free-text boxes of a prescription. */
 export const INVESTIGATION_CHOICES = ['CBC', 'Fasting sugar', 'PP sugar', 'HbA1c', 'Lipid profile', 'LFT', 'KFT', 'Thyroid (TSH)', 'Vitamin D3', 'Vitamin B12', 'Urine routine', 'ECG', 'X-ray chest'] as const
-export const FREQUENCY_CHOICES = ['Once daily', 'Twice daily', 'Thrice daily', 'At night', 'Every 8 hours', 'When needed'] as const
+/** Morning-afternoon-night, then the two that cannot be written that way. */
+export const FREQUENCY_CHOICES = ['1-0-0', '0-1-0', '0-0-1', '1-0-1', '1-1-1', 'Every 8 hours', 'When needed'] as const
+export const DOSAGE_CHOICES = ['½ tab', '1 tab', '5 mL', '10 mL', '20 mL'] as const
 export const DURATION_CHOICES = ['3 days', '5 days', '7 days', '10 days', '14 days', '1 month'] as const
 export const DEFAULT_TAPER_STEP_DAYS = 5

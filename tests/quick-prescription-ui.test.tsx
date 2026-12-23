@@ -23,6 +23,7 @@ function stubServer(routes: { search?: Route; save?: Route; share?: Route } = {}
     }
     if (url === '/api/doctor/quick-prescription') return routes.save ? routes.save(url, init) : Response.json({ appointmentId: 'a1', patientId: 'p1', prescriptionId: 'rx1', patientCreated: true }, { status: 201 })
     if (url === '/api/prescriptions/rx1/whatsapp') return routes.share ? routes.share(url, init) : Response.json({ ok: true, to: '+91*******001' })
+    if (url === '/api/prescriptions/complaints') return Response.json({ complaints: [] })
     if (url.startsWith('/api/prescriptions/medicines')) return Response.json({ medicines: [] })
     throw new Error('unexpected request ' + url)
   }))

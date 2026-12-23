@@ -4,6 +4,8 @@ import type { Medicine } from '@/lib/constants'
 import { taperTotalDays } from '@/lib/taper'
 import { addDaysYmd, isValidYmd, ymdInTz } from '@/lib/time'
 import { rememberMedicines } from '@/lib/modules/medicineCatalog'
+import { rememberPrescription } from '@/lib/modules/complaintCatalog'
+import { cleanVitals, type VitalsInput } from '@/lib/vitals'
 
 export class PrescriptionError extends Error {
   constructor(public status: number, message: string) { super(message) }
@@ -14,6 +16,13 @@ export interface PrescriptionInput {
   patientId: string
   /** Why the patient came. Updates the visit's chief complaint; leave undefined to keep what it already says. */
   chiefComplaint?: string | null
+  /** At clinic, home visit and so on. Belongs to the visit too; leave undefined to keep what it already says. */
+  consultationType?: string | null
+  /** Past illnesses, surgeries, allergies: whatever the doctor asked about. */
+  history?: string | null
+  vitals?: VitalsInput | null
+  /** Tests the patient has already had, with their results. */
+  investigationsDone?: string | null
   /** Findings on examination: blood pressure, pulse, heart rate and so on. */
   onExamination?: string | null
   diagnosis?: string | null
@@ -54,6 +63,7 @@ export async function savePrescription(tenant: Tenant, input: PrescriptionInput)
   // Writing the prescription means the consultation has happened: a booked visit is marked done, so nobody has to tap Done.
   const visit: Record<string, unknown> = {}
   if (input.chiefComplaint !== undefined) visit.chiefComplaint = input.chiefComplaint?.trim() || null
+  if (input.consultationType !== undefined) visit.consultationType = clean(input.consultationType)
   if (appt.data()?.status === 'BOOKED') visit.status = 'COMPLETED'
   if (Object.keys(visit).length) await appt.ref.update({ ...visit, updatedAt: new Date() })
 
@@ -67,6 +77,7 @@ export async function savePrescription(tenant: Tenant, input: PrescriptionInput)
     : m)
   const data: Record<string, unknown> = {
     appointmentId, patientId, diagnosis: diagnosis ?? null, medicines: stored, notes: notes ?? null, followUpDate, updatedAt: now,
+    history: clean(input.history), vitals: cleanVitals(input.vitals), investigationsDone: clean(input.investigationsDone),
     onExamination: clean(input.onExamination), investigations: clean(input.investigations),
     advice: (input.advice ?? []).map(a => a.trim()).filter(Boolean), adviceOther: clean(input.adviceOther),
   }
@@ -85,6 +96,9 @@ export async function savePrescription(tenant: Tenant, input: PrescriptionInput)
 
   // Remember the medicines for next time's suggestions. A failure here must never lose the prescription.
   await rememberMedicines(db, stored as any, (previous?.medicines ?? []).map((m: any) => m.name)).catch(e => console.error('[medicine-catalog]', e))
+
+  const complaint = input.chiefComplaint !== undefined ? input.chiefComplaint : appt.data()?.chiefComplaint
+  await rememberPrescription(db, id, complaint, data, now).catch(e => console.error('[complaint-catalog]', e))
 
   return { id, data }
 }
