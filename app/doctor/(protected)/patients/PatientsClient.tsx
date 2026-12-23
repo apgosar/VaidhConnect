@@ -296,7 +296,7 @@ export default function PatientsClient({ canPrescribe }: { canPrescribe: boolean
                         </p>
                         {patient.whatsappUndeliverable && <WhatsAppWarningBadge variant="compact" />}
                         <span
-                          className="text-[11px] font-bold px-2 py-0.5 rounded-full font-tabular tracking-wide whitespace-nowrap"
+                          className="text-xs font-bold px-2 py-0.5 rounded-full font-tabular tracking-wide whitespace-nowrap"
                           style={{ background: 'var(--color-primary-bg)', color: 'var(--color-forest)' }}
                         >
                           {formatPatientId(patient.id)}
@@ -323,7 +323,7 @@ export default function PatientsClient({ canPrescribe }: { canPrescribe: boolean
                         )}
                         {patient.nextVisit && (
                           <span
-                            className="text-[11px] font-medium px-1.5 py-0.5 rounded font-tabular whitespace-nowrap"
+                            className="text-xs font-medium px-1.5 py-0.5 rounded font-tabular whitespace-nowrap"
                             style={{ background: 'rgba(15,61,46,0.08)', color: 'var(--color-forest)' }}
                           >
                             Next: {formatDateOnly(patient.nextVisit)}
