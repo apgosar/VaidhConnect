@@ -1,8 +1,9 @@
 import sharp from 'sharp'
 import { randomUUID } from 'node:crypto'
 import { tenantDb } from '@/lib/db/tenant'
-import { deleteFile, getSignedDownloadUrl, tenantPath, uploadFile } from '@/lib/storage'
+import { deleteFile, downloadFile, getSignedDownloadUrl, tenantPath, uploadFile } from '@/lib/storage'
 import type { Tenant } from '@/lib/tenant/types'
+import type { ScanPage } from '@/lib/pdf/scanDocument'
 
 export const MAX_SCANS_PER_VISIT = 10
 export const MAX_SCAN_BYTES = 12 * 1024 * 1024
@@ -22,8 +23,13 @@ export function looksLikePhoto(b: Buffer): boolean {
   return jpeg || png || webp
 }
 
+/** A visit's photos, oldest first. */
+const scansOf = (appointment: { rxScans?: StoredScan[] } | undefined): StoredScan[] =>
+  (appointment?.rxScans ?? []).slice().sort((a, b) => a.uploadedAt.localeCompare(b.uploadedAt))
+
 /**
- * Keeps a photo of the doctor's handwritten prescription with the visit, for the clinic's records.
+ * Keeps a photo of the doctor's handwritten prescription with the visit. Once the prescription is saved,
+ * the photos are what the patient receives (see renderPrescriptionPdf).
  * Phone photos are turned upright, shrunk to a readable size and stored as JPEG, privately.
  */
 export async function addScan(tenant: Tenant, appointmentId: string, actorUid: string, file: { size: number; data: Buffer }): Promise<StoredScan> {
@@ -66,8 +72,27 @@ export async function addScan(tenant: Tenant, appointmentId: string, actorUid: s
 export async function listScans(tenant: Tenant, appointmentId: string): Promise<ScanView[]> {
   const snap = await tenantDb(tenant).col('appointments').doc(appointmentId).get()
   if (!snap.exists) throw new ScanError(404, 'Appointment not found')
-  const scans = ((snap.data()?.rxScans ?? []) as StoredScan[]).slice().sort((a, b) => a.uploadedAt.localeCompare(b.uploadedAt))
-  return Promise.all(scans.map(async s => ({ id: s.id, uploadedAt: s.uploadedAt, url: await getSignedDownloadUrl(s.path, 15) })))
+  return Promise.all(scansOf(snap.data()).map(async s => ({ id: s.id, uploadedAt: s.uploadedAt, url: await getSignedDownloadUrl(s.path, 15) })))
+}
+
+/**
+ * The photos themselves, for the PDF. All of them or an error: a patient must never get a prescription with a
+ * page missing, nor the typed notes in place of a photo.
+ */
+export async function loadScanPages(appointment: { rxScans?: StoredScan[] }): Promise<ScanPage[]> {
+  const scans = scansOf(appointment)
+  if (scans.length === 0) throw new ScanError(409, 'This handwritten prescription has no photo any more. Edit it and add the photo again.')
+  return Promise.all(scans.map(async s => {
+    try {
+      const data = await downloadFile(s.path)
+      if (!data) throw new Error('not found')
+      const { width = 0, height = 0 } = await sharp(data).metadata()
+      return { data, format: 'jpg' as const, landscape: width > height }
+    } catch (e) {
+      console.error('[rx-scan-load]', s.path, e)
+      throw new ScanError(409, 'A photo of this prescription could not be read. Edit it, remove that photo and add it again.')
+    }
+  }))
 }
 
 export async function removeScan(tenant: Tenant, appointmentId: string, scanId: string): Promise<void> {

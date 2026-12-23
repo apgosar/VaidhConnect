@@ -48,6 +48,7 @@ which clinic wrote to that number (`whatsapp_recipient_index`); a number that is
 | `prescription_share` | Utility | Patient | The doctor taps the WhatsApp button on a prescription |
 | `followup_reminder` | Utility | Patient | The day before the follow-up date set on a prescription (cron) |
 | `appt_rescheduled` | Utility | Patient | An appointment is moved to another time, by the clinic or by the patient |
+| `handwritten_prescription_share` | Utility | Patient | The doctor shares a prescription that has photos of a handwritten one |
 
 ### 1. `appt_booking_confirmation`
 ```
@@ -113,6 +114,15 @@ Hi {{1}}, your appointment at {{2}} has been moved to {{3}}. It was earlier sche
 {{1}} patient name · {{2}} clinic name · {{3}} new date and time (e.g. `06 November 2026 at 10:30 AM`) · {{4}} earlier date and time · {{5}} clinic phone.
 
 Sent for every move, whoever makes it, so the patient always hears about a change to their appointment. The doctor's same-day schedule update is refreshed too when the old or the new time is today.
+
+### 10. `handwritten_prescription_share`
+Header type **Document** (upload any sample PDF), category Utility, language English, body:
+```
+Hello {{1}}, this is your handwritten prescription by Dr. {{2}} for your visit at {{3}} on {{4}}. Please open the attached PDF to view it. If you have any questions, please call the clinic on {{5}}. Thank you.
+```
+{{1}} patient name · {{2}} doctor name (without "Dr.") · {{3}} clinic name · {{4}} visit date and time (e.g. `23 Dec 2026, 10:30 AM`) · {{5}} clinic phone. The PDF holds only the photos; nothing typed on the prescription is sent. Stored, limited and logged like `prescription_share`.
+
+Approved 2026-12-23; its ID is in `lib/whatsappTemplates.ts`.
 
 ## When messages go out
 

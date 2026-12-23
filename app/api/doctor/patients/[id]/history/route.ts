@@ -1,7 +1,8 @@
 import { getTenant } from '@/lib/tenant/resolve'
 import { tenantDb } from '@/lib/db/tenant'
 import { getSession } from '@/lib/auth/session'
-import { forbid } from '@/lib/auth/access'
+import { can, forbid } from '@/lib/auth/access'
+import { historyPrescription } from '@/lib/rxSummary'
 import { apiError } from '@/lib/errors'
 
 export const dynamic = 'force-dynamic'
@@ -45,14 +46,8 @@ export async function GET(
           db.col('payments').where('appointmentId', '==', doc.id).limit(1).get(),
         ])
 
-        let prescription: { id: string; diagnosis?: string | null } | null = null
-        if (!rxSnap.empty) {
-          const rx = rxSnap.docs[0].data()
-          prescription = {
-            id: rxSnap.docs[0].id,
-            diagnosis: rx.diagnosis ?? null,
-          }
-        }
+        const prescription = rxSnap.empty ? null
+          : historyPrescription(rxSnap.docs[0].id, rxSnap.docs[0].data(), can(session.role, 'prescriptions:manage'))
 
         let payment: { id: string; amount: number | string; mode?: string | null; paidAt?: string | null } | null = null
         if (!paySnap.empty) {

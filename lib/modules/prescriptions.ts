@@ -81,6 +81,9 @@ export async function savePrescription(tenant: Tenant, input: PrescriptionInput)
     onExamination: clean(input.onExamination), investigations: clean(input.investigations),
     advice: (input.advice ?? []).map(a => a.trim()).filter(Boolean), adviceOther: clean(input.adviceOther),
   }
+  // Saved with photos of a handwritten prescription on the visit: from now on the patient gets the photos, never these fields.
+  // Decided on saving, so photos kept with older prescriptions (added as clinic records only) stay private.
+  data.handwritten = !!appt.data()?.rxScans?.length
   // A new or changed follow-up date is a new reminder to send.
   if (followUpDate !== (previous?.followUpDate ?? null)) data.followUpReminderSent = false
 

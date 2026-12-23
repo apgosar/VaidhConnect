@@ -10,6 +10,7 @@ export const GUPSHUP_TEMPLATE_IDS: Record<string, string> = {
   daily_summary_morning: 'b16492ca-2f5a-46b4-8509-f80e51472271',
   daily_summary_update: '58570059-19b7-402e-aa5d-82ba2aaf3d3f',
   prescription_share: 'c3add336-7d22-4b8d-b813-7e29c682cfdf',
+  handwritten_prescription_share: '62660c98-062b-4019-8776-b87f1569cd0a',
   followup_reminder: '1127753f-4925-48ba-912a-8d1e4dc04556',
   patient_pin_reset: '8935045b-3841-4e2f-b0a0-b83280e01716',
 }
@@ -23,6 +24,7 @@ export const GUPSHUP_TEMPLATE_PARAM_COUNTS: Record<string, number> = {
   daily_summary_morning: 5,
   daily_summary_update: 5,
   prescription_share: 4,
+  handwritten_prescription_share: 5,
   followup_reminder: 6,
   patient_pin_reset: 2,
 }

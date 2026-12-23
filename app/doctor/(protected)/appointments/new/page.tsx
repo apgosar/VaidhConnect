@@ -7,6 +7,7 @@ import { addDaysYmd, describeYmd, formatSlotLabelInTz } from '@/lib/time'
 import { MAX_SLOTS_PER_VISIT } from '@/lib/slots'
 import { ageDobAsDob } from '@/components/ui/AgeDobFields'
 import { PatientEntryFields, usePatientEntry } from '@/components/doctor/PatientEntry'
+import { PlanField } from '@/components/doctor/PlanField'
 import { LoadingBlock } from '@/components/ui/Spinner'
 
 interface Slot { start: string; end: string; label: string }
@@ -60,6 +61,8 @@ export default function NewAppointmentPage() {
     setSaving(true); setError('')
     const body: Record<string, unknown> = {
       startTime: slot.start, endTime: visitEnd!.toISOString(), chiefComplaint: complaint || undefined,
+      // Sent only when it was set or changed here; the server keeps it on the patient for next time.
+      ...(entry.planId !== (entry.chosen?.plan?.id ?? '') ? { planId: entry.planId || null } : {}),
       ...(entry.chosen
         ? { patientId: entry.chosen.id }
         : { patient: { name: entry.name.trim(), phone: entry.phone, ...ageDobAsDob(entry.ageDob, config!.today), gender: entry.gender || undefined } }),
@@ -107,6 +110,7 @@ export default function NewAppointmentPage() {
       <section className="card p-5 space-y-4" aria-labelledby="appt-patient">
         <h2 id="appt-patient" className="font-semibold">1. Patient</h2>
         <PatientEntryFields entry={entry} idPrefix="appt" numberHint="A WhatsApp confirmation is sent to this number." />
+        <PlanField value={entry.planId} onChange={entry.setPlanId} hint="Remembered for this patient's next visits." />
       </section>
 
       {/* 2. When */}

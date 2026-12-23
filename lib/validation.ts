@@ -28,10 +28,15 @@ export const patientDetailsSchema = z.object({
 })
 export type PatientDetails = z.infer<typeof patientDetailsSchema>
 
+/** One of the clinic's own patient plans (Settings), or null for none. Clinic staff only. */
+export const planIdSchema = z.string().min(1).max(64).nullable().optional()
+
 export const bookingSchema = z.object({
   // Exactly one of these identifies the patient. patientId is staff-only.
   patient: patientDetailsSchema.optional(),
   patientId: z.string().min(1).max(128).optional(),
+  /** Staff-only: marks the patient as being on this plan from now on. Leave out to keep what their record says. */
+  planId: planIdSchema,
   startTime: z.string().datetime(),
   endTime: z.string().datetime(),
   chiefComplaint: trimmed(500).optional(),

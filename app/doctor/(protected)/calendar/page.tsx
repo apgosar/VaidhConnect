@@ -8,6 +8,8 @@ import { ChevronLeft, ChevronRight, Calendar, Clock, Plus, Video } from 'lucide-
 import { ageSex } from '@/lib/gender'
 import { ContactButtons } from '@/components/doctor/ContactButtons'
 import { WhatsAppWarningBadge } from '@/components/doctor/WhatsAppWarningBadge'
+import { planCardStyle } from '@/components/doctor/PlanBadge'
+import type { PatientPlan } from '@/lib/patientPlans'
 import { formatDate, formatBlockRangeForDay, isMultiDayBlock, durationLabel } from '@/lib/slots'
 import { LangText } from '@/components/ui/LangText'
 
@@ -18,7 +20,7 @@ interface Appointment {
   status: string
   visitType?: string; consultationType?: string
   chiefComplaint?: string
-  patient: { id: string; name: string; phone: string; dob?: string | null; gender?: string; whatsappUndeliverable?: boolean }
+  patient: { id: string; name: string; phone: string; dob?: string | null; gender?: string; whatsappUndeliverable?: boolean; plan?: PatientPlan | null }
   prescription?: { id: string } | null
   payment?: { id: string } | null
 }
@@ -114,6 +116,11 @@ export default function CalendarPage() {
       default:          return { background: 'var(--color-linen-dark)', border: '1px solid var(--color-sage-border)', color: 'var(--color-charcoal)' }
     }
   }
+
+  // Plan patients stand out in their plan's colour; everyone else is coloured by status as before.
+  // Only the card's colour shows the plan: a visible tag would cut the name short.
+  const planForScreenReader = (a: Appointment) => a.patient.plan && <span className="sr-only">{a.patient.plan.name}</span>
+  const cardStyle = (a: Appointment) => (a.patient.plan ? planCardStyle(a.patient.plan) : statusColor(a.status))
 
   return (
     <div className="space-y-5 animate-fade-in">
@@ -258,7 +265,7 @@ export default function CalendarPage() {
                     <div
                       key={appt.id}
                       className="relative block card-data p-3 hover:shadow-md transition-shadow"
-                      style={statusColor(appt.status)}
+                      style={cardStyle(appt)}
                     >
                       <div className="flex justify-between items-start">
                         <div>
@@ -274,6 +281,7 @@ export default function CalendarPage() {
                                 <Video size={14} aria-hidden="true" />
                               </span>
                             )}
+                            {planForScreenReader(appt)}
                             {appt.patient.whatsappUndeliverable && <WhatsAppWarningBadge variant="compact" />}
                           </p>
                           <ContactButtons phone={appt.patient.phone} name={appt.patient.name} className="relative z-10 mt-1.5" />
@@ -369,11 +377,12 @@ export default function CalendarPage() {
                         key={appt.id}
                         href={`/doctor/appointments/${appt.id}`}
                         className="block rounded-lg p-2 text-xs hover:opacity-80 transition-opacity"
-                        style={statusColor(appt.status)}
+                        style={cardStyle(appt)}
                       >
                         <div className="flex items-center justify-between gap-1">
                           <p className="font-semibold truncate"><LangText>{appt.patient.name}</LangText>{tagOf(appt) && <span className="font-normal opacity-70"> {tagOf(appt)}</span>}</p>
                           <div className="flex items-center gap-1 shrink-0">
+                            {planForScreenReader(appt)}
                             {appt.patient.whatsappUndeliverable && <WhatsAppWarningBadge variant="compact" />}
                             {isRemoteVisit(appt) && (
                               <span

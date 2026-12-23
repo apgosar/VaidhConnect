@@ -1,6 +1,7 @@
 import { tenantDb } from '../db/tenant'
 import { sendDailySummary } from '../whatsapp'
 import { nameWithAgeSex } from './patientLabel'
+import { patientPlansOf } from '../patientPlans'
 import { dayBoundsInTz, formatDateLongInTz, formatTimeInTz, hourInTz, ymdInTz } from '../time'
 import type { Tenant } from '../tenant/types'
 
@@ -46,11 +47,12 @@ export async function processDailySummary(tenant: Tenant, now = new Date()): Pro
   const patientDocs = await Promise.all(
     remaining.map(d => d.data().patientId ? db.col('patients').doc(d.data().patientId).get() : null),
   )
+  const plans = patientPlansOf(doctor)
   let scheduleList = ''
   remaining.forEach((d, i) => {
     const p = patientDocs[i]
     if (!p) return
-    scheduleList += `${formatTimeInTz(d.data().startTime.toDate(), tenant.timezone)} - ${nameWithAgeSex(p.data(), today)} - ${p.data()?.phone || ''}\n`
+    scheduleList += `${formatTimeInTz(d.data().startTime.toDate(), tenant.timezone)} - ${nameWithAgeSex(p.data(), today, plans)} - ${p.data()?.phone || ''}\n`
   })
   if (!scheduleList) scheduleList = snap.size > 0 ? 'No more appointments for the rest of today.' : 'No appointments scheduled for today.'
 

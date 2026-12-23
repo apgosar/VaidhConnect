@@ -6,6 +6,7 @@ import { audit } from '@/lib/audit'
 import { renderPrescriptionPdf } from '@/lib/modules/documents'
 import { pdfResponse } from '@/lib/pdfHttp'
 import { parsePrintMode } from '@/lib/pdf/layout'
+import { ScanError } from '@/lib/modules/rxScans'
 import { apiError } from '@/lib/errors'
 
 export const runtime = 'nodejs'
@@ -34,6 +35,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     await audit(tenant, session, inline ? 'prescription.print' : 'prescription.download', `prescriptions/${id}`)
     return pdfResponse(pdf.buffer, pdf.filename, inline)
   } catch (error) {
+    if (error instanceof ScanError) return Response.json({ error: error.message }, { status: error.status })
     console.error('[prescription-pdf-get]', error)
     return Response.json({ error: 'Could not create the PDF' }, { status: 500 })
   }

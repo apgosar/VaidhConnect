@@ -25,16 +25,18 @@ import { readFailure, networkFailureText } from '@/lib/clientErrors'
 import { LangText } from '@/components/ui/LangText'
 import { RescheduleDialog } from '@/components/booking/RescheduleDialog'
 import { EditVisitDialog } from '@/components/booking/EditVisitDialog'
+import { PlanBadge } from '@/components/doctor/PlanBadge'
+import type { PatientPlan } from '@/lib/patientPlans'
 import { EditPatientDialog } from '@/components/doctor/EditPatientDialog'
 
 interface Patient {
-  id: string; name: string; phone: string; dob: string; gender?: string; medicalHistory?: string; email?: string; dobApproximate?: boolean; whatsappUndeliverable?: boolean
+  id: string; name: string; phone: string; dob: string; gender?: string; medicalHistory?: string; email?: string; dobApproximate?: boolean; whatsappUndeliverable?: boolean; plan?: PatientPlan | null
 }
 interface Appointment {
   id: string; startTime: string; endTime: string; status: string; visitType?: string; consultationType?: string;
   chiefComplaint?: string; consultationNotes?: string;
   patient: Patient;
-  prescription?: { id: string }
+  prescription?: { id: string; handwritten?: boolean }
   payment?: { id: string; amount: string; mode: string; paidAt: string; notes?: string; receiptPdfPath?: string }
 }
 
@@ -63,6 +65,14 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
   const [savedRx, setSavedRx] = useState('')
   const [rxBusy, setRxBusy] = useState<'save' | 'send' | null>(null)
   const [rxProblem, setRxProblem] = useState('')
+  // Photos of a handwritten prescription. With any on the visit, the patient gets only the photos.
+  const [photoCount, setPhotoCount] = useState(0)
+  const [uploads, setUploads] = useState(0)
+  const [photoFailed, setPhotoFailed] = useState(false)
+  const onUpload = useCallback((event: 'start' | 'done' | 'failed') => {
+    setUploads(n => n + (event === 'start' ? 1 : -1))
+    setPhotoFailed(event === 'failed')
+  }, [])
   // Sending the prescription to the patient on WhatsApp
   const [share, setShare] = useState<ShareState>({ state: 'idle' })
   // "Print on letterhead": the paper in the printer already carries the clinic's letterhead.
@@ -184,17 +194,28 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
   /** Saves the form. Returns the prescription's id, or null after showing what went wrong. */
   const persist = async (): Promise<string | null> => {
     if (!appt) return null
-    if (!rxHasContent(rx)) { setRxProblem('Add a medicine, some advice or a diagnosis.'); return null }
+    if (!rxHasContent(rx) && photoCount === 0) { setRxProblem('Add a medicine, some advice or a diagnosis.'); return null }
     const res = await fetch('/api/prescriptions', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ appointmentId: appt.id, patientId: appt.patient.id, ...rxToPayload(rx) }),
     })
     if (!res.ok) { setRxProblem(await readFailure(res, 'Could not save the prescription.')); return null }
     const body = await res.json()
+    // Removed on another device meanwhile: the typed fields were promised to stay private, so do not go on to send them.
+    if (photoCount > 0 && body.prescription?.handwritten === false) {
+      setPhotoCount(0)
+      setRxProblem('The photo is no longer on this visit, so nothing was sent. Add it again.')
+      return null
+    }
     return body.prescription?.id ?? null
   }
 
   const submitRx = async (alsoSend: boolean) => {
+    if (alsoSend && photoFailed && photoCount === 0) {
+      setPhotoFailed(false) // said once; a second tap sends the typed prescription on purpose
+      setRxProblem('The photo could not be added, so the patient would get what you typed instead. Add the photo again, or tap Save & share once more to send the typed prescription.')
+      return
+    }
     setRxProblem(''); setShare({ state: 'idle' }); setRxBusy(alsoSend ? 'send' : 'save')
     try {
       const prescriptionId = await persist()
@@ -277,6 +298,7 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
           <div className="min-w-0">
             <h1 className="text-xl font-bold text-slate-800 [overflow-wrap:anywhere]">
               <LangText>{appt.patient.name}</LangText>
+              <PlanBadge plan={appt.patient.plan} className="ml-2 align-middle" />
               <button type="button" onClick={() => setEditingPatient(true)} className="btn btn-ghost p-1.5 ml-1 align-middle" aria-label="Edit patient details" title="Edit patient details">
                 <Pencil size={16} aria-hidden="true" />
               </button>
@@ -312,7 +334,7 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
           patient={{
             id: appt.patient.id, name: appt.patient.name, phone: appt.patient.phone, email: appt.patient.email, medicalHistory: appt.patient.medicalHistory,
             dob: appt.patient.dob ? new Date(appt.patient.dob).toISOString().slice(0, 10) : undefined,
-            dobApproximate: appt.patient.dobApproximate, gender: appt.patient.gender, hasVisits: true,
+            dobApproximate: appt.patient.dobApproximate, gender: appt.patient.gender, planId: appt.patient.plan?.id, hasVisits: true,
           }}
           onClose={() => setEditingPatient(false)}
           onSaved={() => fetchAppt(true)}
@@ -407,19 +429,23 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
 
           {/* At the top, so a handwritten prescription is one tap away without scrolling past the whole form.
               Once a prescription is saved, only the photos already kept are shown. */}
-          <HandwrittenRx appointmentId={appt.id} savedAlready={!!appt.prescription} />
+          <HandwrittenRx appointmentId={appt.id} savedAlready={!!appt.prescription && !rxEditing} onCount={setPhotoCount} onUpload={onUpload} />
+          {photoCount > 0 && (!appt.prescription || rxEditing) && (
+            <Alert variant="info">The patient gets only the photo. Anything you type below is for your own reference and shows in the patient&apos;s history.</Alert>
+          )}
 
           {appt.prescription && !rxEditing ? (
             // Saved: not editable by default. Preview it, send it again, or choose Edit on purpose.
             <div className="space-y-3">
-              <p className="flex items-center gap-2 text-sm font-medium text-green-700"><CheckCircle2 size={16} aria-hidden="true" /> Prescription saved</p>
+              <p className="flex items-center gap-2 text-sm font-medium text-green-700"><CheckCircle2 size={16} aria-hidden="true" /> {appt.prescription.handwritten ? 'Handwritten prescription saved' : 'Prescription saved'}</p>
+              {appt.prescription.handwritten && <p className="text-sm text-slate-600">The patient gets only the photo. What you typed stays with the clinic.</p>}
               {share.state === 'sent' && <Alert variant="success">{share.message}. The patient has the prescription on WhatsApp.</Alert>}
               {share.state === 'failed' && <Alert variant="error">{share.message} The prescription is saved. You can try again.</Alert>}
               <div className="flex flex-wrap gap-2">
-                <a href={`/api/prescriptions/${appt.prescription.id}/pdf?inline=1${onLetterhead ? '&mode=preprinted' : ''}`} target="_blank" rel="noopener noreferrer" className="btn btn-outline">
+                <a href={`/api/prescriptions/${appt.prescription.id}/pdf?inline=1${onLetterhead && !appt.prescription.handwritten ? '&mode=preprinted' : ''}`} target="_blank" rel="noopener noreferrer" className="btn btn-outline">
                   <Eye size={16} aria-hidden="true" /> Preview
                 </a>
-                <a href={`/api/prescriptions/${appt.prescription.id}/pdf${onLetterhead ? '?mode=preprinted' : ''}`} download className="btn btn-outline">
+                <a href={`/api/prescriptions/${appt.prescription.id}/pdf${onLetterhead && !appt.prescription.handwritten ? '?mode=preprinted' : ''}`} download className="btn btn-outline">
                   <Download size={16} aria-hidden="true" /> Download
                 </a>
                 <button type="button" onClick={shareAgain} disabled={!phoneOk || share.state === 'sending'} className="btn disabled:opacity-60" style={{ backgroundColor: '#25D366', color: 'var(--color-on-whatsapp)' }}>
@@ -429,13 +455,13 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
                   <Pencil size={14} aria-hidden="true" /> Edit
                 </button>
               </div>
-              <label className="flex items-start gap-2 text-sm text-slate-600 cursor-pointer select-none">
+              {!appt.prescription.handwritten && <label className="flex items-start gap-2 text-sm text-slate-600 cursor-pointer select-none">
                 <input type="checkbox" className="mt-0.5" checked={onLetterhead} onChange={e => setOnLetterhead(e.target.checked)} />
                 <span>
                   Print on letterhead
                   <span className="block text-xs text-slate-500">Tick when the paper already has your letterhead printed on it. It changes what Preview shows.</span>
                 </span>
-              </label>
+              </label>}
               {!phoneOk && <p className="text-xs text-slate-500">Add a valid mobile number (pencil next to the name) to share on WhatsApp.</p>}
             </div>
           ) : (
@@ -451,11 +477,13 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
                 value={rx}
                 onChange={patch => setRx(prev => ({ ...prev, ...patch }))}
                 baseDate={new Date(appt.startTime).toISOString().slice(0, 10)}
+                photoOnly={photoCount > 0}
               />
 
               <SaveShareBar
                 bleed
                 busy={rxBusy}
+                waiting={uploads > 0}
                 canShare={phoneOk}
                 problem={rxProblem}
                 share={share}

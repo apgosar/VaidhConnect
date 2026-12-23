@@ -6,9 +6,10 @@ import { ageFromDob } from '@/lib/time'
 import { isGender, type Gender } from '@/lib/gender'
 import { AgeDobFields, ageDobComplete, ageDobFromDob, emptyAgeDob, type AgeDob } from '@/components/ui/AgeDobFields'
 import { GenderField } from '@/components/ui/GenderField'
+import type { PatientPlan } from '@/lib/patientPlans'
 import { SuggestInput, type Suggestion } from '@/components/ui/SuggestInput'
 
-export interface KnownPatient { id: string; name: string; phone: string; dob?: string; gender?: string }
+export interface KnownPatient { id: string; name: string; phone: string; dob?: string; gender?: string; plan?: PatientPlan | null }
 
 const DEFAULT_CODE = '+91'
 export const digits = (s: string) => s.replace(/\D/g, '')
@@ -46,6 +47,8 @@ export function usePatientEntry(today: string) {
   // Age and date of birth keep each other up to date; whichever was typed last is what is sent.
   const [ageDob, setAgeDob] = useState<AgeDob>(emptyAgeDob)
   const [gender, setGender] = useState<Gender | ''>('')
+  // Their plan's id, or empty for none. Unlike the other details it can be changed for a patient already on the books.
+  const [planId, setPlanId] = useState('')
   // An existing patient picked from the dropdown: their details are filled in and locked.
   const [chosen, setChosen] = useState<KnownPatient | null>(null)
   const [searchFor, setSearchFor] = useState<{ source: 'name' | 'phone'; q: string } | null>(null)
@@ -79,11 +82,12 @@ export function usePatientEntry(today: string) {
     setChosen(p); setName(p.name); setCode(phone.code); setNumber(phone.number)
     setAgeDob(ageDobFromDob(p.dob?.slice(0, 10) ?? '', today))
     setGender(isGender(p.gender) ? p.gender : '')
+    setPlanId(p.plan?.id ?? '')
     setSearchFor(null); setHits([])
   }
   const pick = (id: string) => { const p = hits.find(h => h.id === id); if (p) choose(p) }
   const clear = () => {
-    setChosen(null); setName(''); setNumber(''); setAgeDob(emptyAgeDob()); setGender(''); setSearchFor(null); setHits([])
+    setChosen(null); setName(''); setNumber(''); setAgeDob(emptyAgeDob()); setGender(''); setPlanId(''); setSearchFor(null); setHits([])
   }
 
   const reset = () => { clear(); setCode(DEFAULT_CODE) }
@@ -99,7 +103,7 @@ export function usePatientEntry(today: string) {
     : ''
 
   return {
-    today, code, setCode, number, name, ageDob, setAgeDob, gender, setGender, chosen, hits, searchFor,
+    today, code, setCode, number, name, ageDob, setAgeDob, gender, setGender, planId, setPlanId, chosen, hits, searchFor,
     typeName, typeNumber, choose, pick, clear, reset, phone, phoneOk, problem,
     // A patient already on the books keeps the gender on their record; an older record without one can be given it here.
     genderLocked: !!chosen && isGender(chosen.gender),

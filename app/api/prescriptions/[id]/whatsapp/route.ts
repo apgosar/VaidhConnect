@@ -7,7 +7,8 @@ import { audit } from '@/lib/audit'
 import { rateLimit } from '@/lib/ratelimit'
 import { renderPrescriptionPdf } from '@/lib/modules/documents'
 import { getSignedDownloadUrl, uploadFile } from '@/lib/storage'
-import { sendPrescription } from '@/lib/whatsapp'
+import { sendHandwrittenPrescription, sendPrescription } from '@/lib/whatsapp'
+import { ScanError } from '@/lib/modules/rxScans'
 import { apiError } from '@/lib/errors'
 
 export const runtime = 'nodejs'
@@ -19,6 +20,7 @@ const SHARES_PER_HOUR = 5
 const mask = (phone: string) => (phone.length > 6 ? `${phone.slice(0, 3)}${'*'.repeat(phone.length - 5)}${phone.slice(-2)}` : phone)
 
 // POST /api/prescriptions/[id]/whatsapp — send the saved prescription to the patient's WhatsApp as a PDF.
+// For a handwritten one that is the photos alone, with its own message; nothing the doctor typed goes along.
 // The file goes to private storage and Meta is given a short-lived link to it; the link is never shown to anyone.
 export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -52,19 +54,22 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     // can delete every clinic's copies a few days after sending. Clinic id in the path keeps them apart.
     const path = `shares/${tenant.clinicId}/${id}/${Date.now()}.pdf`
     await uploadFile(pdf.buffer, path, 'application/pdf')
-    const result = await sendPrescription(share.patientPhone, {
+    const details = {
       patientName: share.patientName,
       clinicName: share.clinicName,
-      visitDate: share.visitDate,
       clinicPhone: share.clinicPhone,
       pdfUrl: await getSignedDownloadUrl(path, LINK_MINUTES),
       filename: pdf.filename,
-    })
+    }
+    const result = share.handwritten
+      ? await sendHandwrittenPrescription(share.patientPhone, { ...details, ...share.handwritten })
+      : await sendPrescription(share.patientPhone, { ...details, visitDate: share.visitDate })
 
     await audit(tenant, session, result.ok ? 'prescription.share' : 'prescription.share_failed', `prescriptions/${id}`)
     if (!result.ok) return Response.json({ error: result.error ?? 'Could not send on WhatsApp' }, { status: 502 })
     return Response.json({ ok: true, to: mask(share.patientPhone), sentAt: new Date().toISOString() })
   } catch (error) {
+    if (error instanceof ScanError) return Response.json({ error: error.message }, { status: error.status })
     console.error('[prescription-share]', error)
     return Response.json({ error: 'Could not send the prescription' }, { status: 500 })
   }

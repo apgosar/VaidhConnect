@@ -7,6 +7,8 @@ import { genderLabel } from '../gender'
 import { clinicPhoneText } from '../clinicPhones'
 import { registerPdfFonts } from '../pdf/fonts'
 import { PrescriptionDocument, type PrescriptionDocProps } from '../pdf/prescriptionDocument'
+import { ScanDocument } from '../pdf/scanDocument'
+import { loadScanPages } from './rxScans'
 import { ReceiptDocument } from '../pdf/receiptDocument'
 import { marginsOrDefault, type PdfLayout, type PrintMode } from '../pdf/layout'
 import type { PdfImage } from '../pdf/common'
@@ -17,7 +19,9 @@ export interface RenderedPdf {
   buffer: Buffer
   filename: string
   /** What a message that delivers the document needs to say about it (prescriptions only). */
-  share?: { patientName: string; patientPhone: string; clinicName: string; clinicPhone: string; visitDate: string }
+  share?: { patientName: string; patientPhone: string; clinicName: string; clinicPhone: string; visitDate: string
+    /** Set when the document is the photos of a handwritten prescription, which has its own message. */
+    handwritten?: { doctorName: string; visitTime: string } }
 }
 
 const safeName = (s: string) => s.replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_+|_+$/g, '') || 'Patient'
@@ -98,7 +102,11 @@ async function renderPrescription(doctor: DoctorRecord, mode: PrintMode, data: O
   return renderToBuffer(PrescriptionDocument({ ...data, doctor: { ...doctorProps, logo, signature }, layout }))
 }
 
-/** Renders a saved prescription. Returns null when it, its appointment, its patient or the clinic profile is missing. */
+/**
+ * Renders a saved prescription. Returns null when it, its appointment, its patient or the clinic profile is missing.
+ * A handwritten one is its photos only, in every print mode, and throws a ScanError when they cannot all be read:
+ * it never falls back to the typed fields, which are the doctor's own notes.
+ */
 export async function renderPrescriptionPdf(tenant: Tenant, prescriptionId: string, mode: PrintMode = 'standard'): Promise<RenderedPdf | null> {
   const db = tenantDb(tenant)
   const rx = await db.col('prescriptions').doc(prescriptionId).get()
@@ -115,6 +123,20 @@ export async function renderPrescriptionPdf(tenant: Tenant, prescriptionId: stri
   const patient = patientSnap.data() as any
 
   const dateText = formatDateShortInTz(appt.startTime.toDate(), tenant.timezone)
+  const filename = `Prescription_${safeName(String(patient.name ?? ''))}_${dateText.replace(/ /g, '')}.pdf`
+  const share = {
+    patientName: String(patient.name ?? ''),
+    patientPhone: String(patient.phone ?? ''),
+    clinicName: doctor.clinicName,
+    clinicPhone: doctor.phone || doctor.clinicName,
+    visitDate: dateText,
+  }
+
+  if (rxData.handwritten === true) {
+    const buffer = await renderToBuffer(ScanDocument({ pages: await loadScanPages(appt), clinicName: doctor.clinicName }))
+    return { buffer, filename, share: { ...share, handwritten: { doctorName: doctor.name, visitTime: formatDateTimeInTz(appt.startTime.toDate(), tenant.timezone) } } }
+  }
+
   const buffer = await renderPrescription(doctor, mode, {
     prescription: {
       id: rx.id,
@@ -138,17 +160,7 @@ export async function renderPrescriptionPdf(tenant: Tenant, prescriptionId: stri
     },
     visit: { dateText, chiefComplaint: appt.chiefComplaint, consultationType: appt.consultationType },
   })
-  return {
-    buffer,
-    filename: `Prescription_${safeName(String(patient.name ?? ''))}_${dateText.replace(/ /g, '')}.pdf`,
-    share: {
-      patientName: String(patient.name ?? ''),
-      patientPhone: String(patient.phone ?? ''),
-      clinicName: doctor.clinicName,
-      clinicPhone: doctor.phone || doctor.clinicName,
-      visitDate: dateText,
-    },
-  }
+  return { buffer, filename, share }
 }
 
 /** A made-up prescription laid out with the clinic's current print settings, to test spacing on real paper. */

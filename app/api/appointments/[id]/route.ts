@@ -8,6 +8,7 @@ import { cancelAppointment, reopenAppointment, BookingError } from '@/lib/module
 import { audit } from '@/lib/audit'
 import { getPatientSession } from '@/lib/auth/patientPin'
 import { apiError } from '@/lib/errors'
+import { patientPlansOf, planOf } from '@/lib/patientPlans'
 import { getUndeliverableWhatsAppPhones, isPatientWhatsAppUndeliverable } from '@/lib/whatsappStatus'
 
 const STATUSES = ['BOOKED', 'COMPLETED', 'CANCELLED', 'NO_SHOW'] as const
@@ -58,9 +59,10 @@ export async function GET(
     }
 
     if (aptData.patientId) {
-      const [patientDoc, undeliverablePhones] = await Promise.all([
+      const [patientDoc, undeliverablePhones, profileSnap] = await Promise.all([
         db.col('patients').doc(aptData.patientId).get(),
         getUndeliverableWhatsAppPhones(db),
+        db.profile().get(),
       ])
       if (patientDoc.exists) {
         const pd = patientDoc.data() as any
@@ -68,6 +70,7 @@ export async function GET(
           id: patientDoc.id,
           ...pd,
           dob: pd.dob?.toDate(),
+          plan: planOf(patientPlansOf(profileSnap.data()), pd.planId) ?? null,
           whatsappUndeliverable: isPatientWhatsAppUndeliverable(
             { phone: pd.phone, whatsappUndeliverable: pd.whatsappUndeliverable },
             undeliverablePhones

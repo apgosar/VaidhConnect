@@ -5,6 +5,7 @@ import { forbid } from '@/lib/auth/access'
 import { type NextRequest } from 'next/server'
 import { apiError } from '@/lib/errors'
 import { computeAge, formatDateOnly } from '@/lib/slots'
+import { patientPlansOf, planOf } from '@/lib/patientPlans'
 import { getUndeliverableWhatsAppPhones, isPatientWhatsAppUndeliverable } from '@/lib/whatsappStatus'
 
 type SortKey = 'newest' | 'recent_visit' | 'most_visits' | 'name_asc' | 'name_desc'
@@ -34,6 +35,7 @@ export async function GET(request: NextRequest) {
     const q = (params.get('q') ?? '').trim()
     const sort = (params.get('sort') ?? 'newest') as SortKey
     const filter = (params.get('filter') ?? 'all') as FilterKey
+    const planFilter = params.get('plan')
     const exportFormat = params.get('export')
     const page = Math.max(1, parseInt(params.get('page') ?? '1') || 1)
     const limitParam = params.get('limit')
@@ -41,11 +43,13 @@ export async function GET(request: NextRequest) {
     const skip = (page - 1) * limit
 
     // Fetch patients, lightweight appointments projection, and undeliverable WhatsApp numbers in parallel
-    const [patientsSnap, appointmentsSnap, undeliverablePhones] = await Promise.all([
+    const [patientsSnap, appointmentsSnap, undeliverablePhones, profileSnap] = await Promise.all([
       db.col('patients').orderBy('createdAt', 'desc').get(),
       db.col('appointments').select('patientId', 'startTime', 'status').get(),
       getUndeliverableWhatsAppPhones(db),
+      db.profile().get(),
     ])
+    const plans = patientPlansOf(profileSnap.data())
 
     const now = new Date()
     const nowMs = now.getTime()
@@ -99,6 +103,7 @@ export async function GET(request: NextRequest) {
         gender: (data.gender ?? null) as string | null,
         medicalHistory: (data.medicalHistory ?? null) as string | null,
         email: (data.email ?? null) as string | null,
+        plan: planOf(plans, data.planId) ?? null,
         createdAtMs: data.createdAt?.toDate?.()?.getTime?.() ?? 0,
         lastVisitMs: stats.lastVisitMs,
         nextVisitMs: stats.nextVisitMs,
@@ -125,6 +130,9 @@ export async function GET(request: NextRequest) {
         return false
       })
     }
+
+    // One of the clinic's plans; combines with the search and the quick filter
+    if (planFilter) allPatients = allPatients.filter((p) => p.plan?.id === planFilter)
 
     // Apply quick filter
     if (filter === 'recent_30d') {
@@ -177,6 +185,7 @@ export async function GET(request: NextRequest) {
         'Phone',
         'Age',
         'Gender',
+        'Plan',
         'Email',
         'Total Visits',
         'Last Visit',
@@ -194,6 +203,7 @@ export async function GET(request: NextRequest) {
           p.phone,
           age,
           p.gender ?? '',
+          p.plan?.code ?? '',
           p.email ?? '',
           p._count.appointments,
           lastVisitStr,

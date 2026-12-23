@@ -10,6 +10,8 @@ import { Switch } from '@/components/ui/Switch'
 import { PrintingSection } from '@/components/doctor/settings/PrintingSection'
 import { RxFieldsSection } from '@/components/doctor/settings/RxFieldsSection'
 import type { RxSettings } from '@/lib/rxSettings'
+import { PatientPlansSection } from '@/components/doctor/settings/PatientPlansSection'
+import type { PatientPlan } from '@/lib/patientPlans'
 import { AdviceSection } from '@/components/doctor/settings/AdviceSection'
 import { ClinicPhonesField } from '@/components/doctor/settings/ClinicPhonesField'
 import { clinicPhones } from '@/lib/clinicPhones'
@@ -47,6 +49,7 @@ interface Doctor {
   signaturePath?: string | null
   adviceOptions?: string[]
   rxSettings?: RxSettings
+  patientPlans?: PatientPlan[]
   googlePlaceId?: string | null
   showGoogleReviews?: boolean
 }
@@ -260,6 +263,7 @@ function SettingsPageContent() {
           // Sent only once the doctor has made a list of their own; until then the starter list applies everywhere.
           ...(doctor.adviceOptions ? { adviceOptions: doctor.adviceOptions } : {}),
           ...(doctor.rxSettings ? { rxSettings: doctor.rxSettings } : {}),
+          ...(doctor.patientPlans ? { patientPlans: doctor.patientPlans } : {}),
           theme: { primary: doctor.theme?.primary || null },
           googlePlaceId: doctor.googlePlaceId ?? null,
           showGoogleReviews: doctor.showGoogleReviews ?? true,
@@ -749,6 +753,8 @@ function SettingsPageContent() {
           </div>
         </div>
       </div>
+
+      <PatientPlansSection value={doctor.patientPlans} onChange={patientPlans => setDoctor(p => (p ? { ...p, patientPlans } : p))} />
 
       <RxFieldsSection value={doctor.rxSettings} onChange={rxSettings => setDoctor(p => (p ? { ...p, rxSettings } : p))} />
 
