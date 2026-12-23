@@ -7,6 +7,7 @@ import type { BookingInput, PatientDetails } from '../validation'
 import { getDayAvailability } from './availability'
 import { isOpenRun } from '../slots'
 import { clinicPhones } from '../clinicPhones'
+import { patientPlansOf, planOf } from '../patientPlans'
 import { notifyBooked, notifyCancelled, notifyRescheduled } from './notifications'
 import { patientRescheduleAllowance } from '../reschedulePolicy'
 import { getAccess, sessionOwnsAppointment, setInitialPin, verifyPin, PinError, type PatientSession } from './patientAccess'
@@ -78,10 +79,12 @@ async function resolvePatient(db: TenantDb, details: PatientDetails, actor: Acto
 export async function bookAppointment(tenant: Tenant, input: BookingInput, actor: Actor) {
   // Picking an existing patient by id is a staff-only power. Reject it before
   // anything else so a public caller can never reach record lookups.
-  if (input.patientId && actor.kind !== 'staff') throw new BookingError(403, 'Not allowed')
+  // The same goes for marking someone as a plan patient.
+  if ((input.patientId || input.planId !== undefined) && actor.kind !== 'staff') throw new BookingError(403, 'Not allowed')
 
   const db = tenantDb(tenant)
   const doctor = await loadDoctor(db)
+  if (input.planId && !planOf(patientPlansOf(doctor), input.planId)) throw new BookingError(400, 'That patient plan no longer exists. Choose another.')
   const start = new Date(input.startTime)
   const end = new Date(input.endTime)
 
@@ -191,6 +194,16 @@ export async function bookAppointment(tenant: Tenant, input: BookingInput, actor
     tx.create(apptRef, appointment)
     tx.set(lockRef, { appointmentId: apptRef.id, startTime: start, createdAt: now })
   })
+
+  // The plan chosen while booking is remembered on the patient. Done before the doctor is told, so the message shows it.
+  if (input.planId !== undefined && input.planId !== (patient.data.planId ?? null)) {
+    try {
+      await db.col('patients').doc(patient.id).update({ planId: input.planId, updatedAt: new Date() })
+      patient.data = { ...patient.data, planId: input.planId }
+    } catch (e) {
+      console.error('[booking-plan]', e) // the visit is booked; the plan can still be set from Edit patient
+    }
+  }
 
   await notifyBooked(tenant, doctor, patient.data, { startTime: start })
 

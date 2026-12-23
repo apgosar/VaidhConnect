@@ -9,6 +9,9 @@ import {
 } from 'lucide-react'
 import { ContactButtons } from '@/components/doctor/ContactButtons'
 import { WhatsAppWarningBadge } from '@/components/doctor/WhatsAppWarningBadge'
+import { PlanBadge } from '@/components/doctor/PlanBadge'
+import { usePatientPlans } from '@/components/doctor/usePatientPlans'
+import { PLAN_COLORS, type PatientPlan } from '@/lib/patientPlans'
 import { computeAge, formatDateOnly } from '@/lib/slots'
 import { ageSex } from '@/lib/gender'
 import { LangText } from '@/components/ui/LangText'
@@ -24,6 +27,7 @@ interface Patient {
   lastVisit?: string | null
   nextVisit?: string | null
   whatsappUndeliverable?: boolean
+  plan?: PatientPlan | null
   _count: { appointments: number }
 }
 
@@ -50,6 +54,9 @@ export default function PatientsClient({ canPrescribe }: { canPrescribe: boolean
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<SortKey>('newest')
   const [filter, setFilter] = useState<FilterKey>('all')
+  // Id of the plan to show, or empty for everyone. Works together with the search, the sorting and the other chips.
+  const [plan, setPlan] = useState('')
+  const plans = usePatientPlans()
   const [patients, setPatients] = useState<Patient[]>([])
   const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(1)
@@ -61,15 +68,16 @@ export default function PatientsClient({ canPrescribe }: { canPrescribe: boolean
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      searchPatients(query, sort, filter, page, limit)
+      searchPatients(query, sort, filter, plan, page, limit)
     }, 250)
     return () => clearTimeout(timer)
-  }, [query, sort, filter, page, limit])
+  }, [query, sort, filter, plan, page, limit])
 
   const searchPatients = async (
     q: string,
     s: SortKey,
     f: FilterKey,
+    planId: string,
     p: number,
     l: number
   ) => {
@@ -81,6 +89,7 @@ export default function PatientsClient({ canPrescribe }: { canPrescribe: boolean
         filter: f,
         page: String(p),
         limit: String(l),
+        ...(planId ? { plan: planId } : {}),
       })
       const res = await fetch(`/api/patients/search?${qs.toString()}`)
       const data = await res.json()
@@ -94,7 +103,7 @@ export default function PatientsClient({ canPrescribe }: { canPrescribe: boolean
 
   const formatPatientId = (id: string) => `PAT-${id.slice(-6).toUpperCase()}`
   const totalPages = Math.ceil(total / limit) || 1
-  const isFiltered = query.trim().length > 0 || filter !== 'all'
+  const isFiltered = query.trim().length > 0 || filter !== 'all' || plan !== ''
 
   const exportUrl = useMemo(() => {
     const qs = new URLSearchParams({
@@ -102,9 +111,10 @@ export default function PatientsClient({ canPrescribe }: { canPrescribe: boolean
       sort,
       filter,
       export: 'csv',
+      ...(plan ? { plan } : {}),
     })
     return `/api/patients/search?${qs.toString()}`
-  }, [query, sort, filter])
+  }, [query, sort, filter, plan])
 
   return (
     <div className="space-y-4 animate-fade-in max-w-4xl">
@@ -234,6 +244,27 @@ export default function PatientsClient({ canPrescribe }: { canPrescribe: boolean
             </button>
           )
         })}
+        {plans.map(p => {
+          const active = plan === p.id
+          const { solid } = PLAN_COLORS[p.color]
+          return (
+            <button
+              key={p.id}
+              type="button"
+              aria-pressed={active}
+              title={active ? 'Show all patients again' : `Show only ${p.name} patients`}
+              onClick={() => {
+                setPlan(active ? '' : p.id)
+                setPage(1)
+              }}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold transition-all"
+              style={{ background: active ? solid : 'white', color: active ? 'white' : solid, border: `1px solid ${solid}` }}
+            >
+              {p.code}
+              {active && <X size={12} aria-hidden="true" />}
+            </button>
+          )
+        })}
       </div>
 
       {/* Results */}
@@ -249,6 +280,7 @@ export default function PatientsClient({ canPrescribe }: { canPrescribe: boolean
                 onClick={() => {
                   setQuery('')
                   setFilter('all')
+                  setPlan('')
                   setPage(1)
                 }}
                 className="btn btn-outline btn-sm"
@@ -294,6 +326,7 @@ export default function PatientsClient({ canPrescribe }: { canPrescribe: boolean
                             </span>
                           )}
                         </p>
+                        <PlanBadge plan={patient.plan} />
                         {patient.whatsappUndeliverable && <WhatsAppWarningBadge variant="compact" />}
                         <span
                           className="text-xs font-bold px-2 py-0.5 rounded-full font-tabular tracking-wide whitespace-nowrap"

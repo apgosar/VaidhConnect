@@ -1,8 +1,9 @@
 'use client'
 
 import Link from 'next/link'
-import { Calendar, FileText, CreditCard, ChevronRight, ExternalLink, Video } from 'lucide-react'
+import { Calendar, FileText, CreditCard, ChevronRight, ExternalLink, PenLine, Video } from 'lucide-react'
 import { consultationLabel, isRemoteVisit } from '@/lib/rxSettings'
+import type { RxSummaryLine } from '@/lib/rxSummary'
 import { formatDate, durationLabel } from '@/lib/slots'
 
 export interface HistoryAppointment {
@@ -17,6 +18,9 @@ export interface HistoryAppointment {
   prescription?: {
     id: string
     diagnosis?: string | null
+    /** The patient got photos of a handwritten prescription; `details` are the doctor's own notes beside it. */
+    handwritten?: boolean
+    details?: RxSummaryLine[]
   } | null
   payment?: {
     id: string
@@ -106,6 +110,12 @@ export default function AppointmentHistoryList({
                     </p>
                   )}
 
+                  {appt.prescription?.details?.map(d => (
+                    <p key={d.label} className="text-xs mt-1 [overflow-wrap:anywhere]" style={{ color: 'var(--color-charcoal-mid)' }}>
+                      <span style={{ color: 'var(--color-sage)' }}>{d.label}:</span> {d.value}
+                    </p>
+                  ))}
+
                   {appt.consultationNotes && (
                     <p
                       className="text-xs mt-1.5 whitespace-pre-wrap rounded-md px-2.5 py-1.5"
@@ -121,6 +131,11 @@ export default function AppointmentHistoryList({
                   )}
 
                   <div className="flex flex-wrap gap-2 mt-2">
+                    {appt.prescription?.handwritten && (
+                      <span className="badge badge-amber text-xs flex items-center gap-1" style={{ color: 'var(--color-link)' }}>
+                        <PenLine size={10} aria-hidden="true" /> Handwritten
+                      </span>
+                    )}
                     {appt.prescription?.diagnosis && (
                       <span
                         className="badge badge-green text-xs flex items-center gap-1"

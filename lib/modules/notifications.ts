@@ -5,10 +5,11 @@ import { sendEmail } from '../email'
 import { dayBoundsInTz, formatDateLongInTz, formatTimeInTz, hourInTz, ymdInTz } from '../time'
 import type { Tenant } from '../tenant/types'
 
-import { nameWithAgeSex } from './patientLabel'
+import { nameWithAgeSex, nameWithPlan } from './patientLabel'
+import { patientPlansOf } from '../patientPlans'
 
 interface Doctor { id: string; [k: string]: any }
-interface Patient { name: string; phone: string; email?: string | null }
+interface Patient { name: string; phone: string; email?: string | null; planId?: string | null }
 interface Appt { startTime: Date }
 
 const whenText = (tenant: Tenant, d: Date) =>
@@ -36,7 +37,7 @@ export async function notifyBooked(tenant: Tenant, doctor: Doctor, patient: Pati
     ]
 
     await Promise.all(tasks)
-    await notifyDoctorScheduleUpdate(tenant, doctor, appt, `New booking by ${patient.name} for ${formatTimeInTz(appt.startTime, tenant.timezone)}`)
+    await notifyDoctorScheduleUpdate(tenant, doctor, appt, `New booking by ${nameWithPlan(patient, patientPlansOf(doctor))} for ${formatTimeInTz(appt.startTime, tenant.timezone)}`)
   } catch (err) {
     console.error('[notifyBooked]', err)
   }
@@ -57,7 +58,7 @@ export async function notifyCancelled(tenant: Tenant, doctor: Doctor, patient: P
       }))
     }
     await Promise.all(tasks)
-    await notifyDoctorScheduleUpdate(tenant, doctor, appt, `Cancellation by ${patient.name} for ${formatTimeInTz(appt.startTime, tenant.timezone)}`)
+    await notifyDoctorScheduleUpdate(tenant, doctor, appt, `Cancellation by ${nameWithPlan(patient, patientPlansOf(doctor))} for ${formatTimeInTz(appt.startTime, tenant.timezone)}`)
   } catch (err) {
     console.error('[notifyCancelled]', err)
   }
@@ -84,7 +85,7 @@ export async function notifyRescheduled(tenant: Tenant, doctor: Doctor, patient:
     const today = ymdInTz(new Date(), tenant.timezone)
     const touched = ymdInTz(appt.startTime, tenant.timezone) === today ? appt : ymdInTz(previousStart, tenant.timezone) === today ? { startTime: previousStart } : null
     if (touched) {
-      await notifyDoctorScheduleUpdate(tenant, doctor, touched, `Rescheduled: ${patient.name} from ${formatTimeInTz(previousStart, tenant.timezone)} to ${formatTimeInTz(appt.startTime, tenant.timezone)}`)
+      await notifyDoctorScheduleUpdate(tenant, doctor, touched, `Rescheduled: ${nameWithPlan(patient, patientPlansOf(doctor))} from ${formatTimeInTz(previousStart, tenant.timezone)} to ${formatTimeInTz(appt.startTime, tenant.timezone)}`)
     }
   } catch (err) {
     console.error('[notifyRescheduled]', err)
@@ -115,10 +116,11 @@ export async function notifyDoctorScheduleUpdate(tenant: Tenant, doctor: Doctor,
     .get()
 
   const patients = await Promise.all(snap.docs.map(d => d.data().patientId ? db.col('patients').doc(d.data().patientId).get() : null))
+  const plans = patientPlansOf(doctor)
   let scheduleList = ''
   snap.docs.forEach((d, i) => {
     const p = patients[i]?.data()
-    scheduleList += `${formatTimeInTz(d.data().startTime.toDate(), tenant.timezone)} - ${nameWithAgeSex(p, ymdInTz(now, tenant.timezone))} - ${p?.phone || ''}\n`
+    scheduleList += `${formatTimeInTz(d.data().startTime.toDate(), tenant.timezone)} - ${nameWithAgeSex(p, ymdInTz(now, tenant.timezone), plans)} - ${p?.phone || ''}\n`
   })
 
   await sendSummaryUpdate(notifyPhone, {

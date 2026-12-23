@@ -10,6 +10,9 @@ import PatientActions from '@/components/doctor/PatientActions'
 import { ContactButtons } from '@/components/doctor/ContactButtons'
 import { WhatsAppWarningBadge } from '@/components/doctor/WhatsAppWarningBadge'
 import { getUndeliverableWhatsAppPhones, isPatientWhatsAppUndeliverable } from '@/lib/whatsappStatus'
+import { PlanBadge } from '@/components/doctor/PlanBadge'
+import { patientPlansOf, planOf } from '@/lib/patientPlans'
+import { historyPrescription } from '@/lib/rxSummary'
 import { ymdInTz } from '@/lib/time'
 import { ArrowLeft, FilePlus2 } from 'lucide-react'
 import { computeAge } from '@/lib/slots'
@@ -49,10 +52,12 @@ export default async function PatientHistoryPage({ params }: { params: Promise<{
 
   // Firestore composite index (patientId + startTime) may not exist in all environments.
   // Fetching without orderBy and sorting in memory avoids the index requirement.
-  const [appointmentsSnap, undeliverablePhones] = await Promise.all([
+  const [appointmentsSnap, undeliverablePhones, profileSnap] = await Promise.all([
     db.col('appointments').where('patientId', '==', id).get(),
     getUndeliverableWhatsAppPhones(db),
+    db.profile().get(),
   ])
+  const plan = planOf(patientPlansOf(profileSnap.data()), patientData.planId)
   const whatsappUndeliverable = isPatientWhatsAppUndeliverable(
     { phone: patient.phone, whatsappUndeliverable: patientData.whatsappUndeliverable },
     undeliverablePhones
@@ -70,8 +75,7 @@ export default async function PatientHistoryPage({ params }: { params: Promise<{
     // Fetch related prescription
     const rxSnap = await db.col('prescriptions').where('appointmentId', '==', doc.id).limit(1).get()
     if (!rxSnap.empty) {
-      const rx = rxSnap.docs[0].data()
-      apt.prescription = { id: rxSnap.docs[0].id, diagnosis: rx.diagnosis, pdfPath: rx.pdfPath }
+      apt.prescription = historyPrescription(rxSnap.docs[0].id, rxSnap.docs[0].data(), can(session?.role, 'prescriptions:manage'))
     } else {
       apt.prescription = null
     }
@@ -116,6 +120,7 @@ export default async function PatientHistoryPage({ params }: { params: Promise<{
                 <h1 className="text-xl font-bold [overflow-wrap:anywhere]" style={{ fontFamily: 'var(--font-display)', color: 'var(--color-charcoal)' }}>
                   {patient.name}
                 </h1>
+                <PlanBadge plan={plan} />
                 <span
                   className="text-xs font-bold px-2 py-0.5 rounded-full font-tabular tracking-wide"
                   style={{ background: 'var(--color-primary-bg)', color: 'var(--color-forest)' }}
@@ -145,7 +150,7 @@ export default async function PatientHistoryPage({ params }: { params: Promise<{
           patient={{
             id: patient.id, name: patient.name, phone: patient.phone, email: patient.email, medicalHistory: patient.medicalHistory,
             dob: patient.dob ? patient.dob.toISOString().slice(0, 10) : undefined, dobApproximate: patientData.dobApproximate === true,
-            gender: patientData.gender ?? null, hasVisits: patient.appointments.length > 0,
+            gender: patientData.gender ?? null, planId: plan?.id, hasVisits: patient.appointments.length > 0,
           }}
         />
       )}
@@ -193,9 +198,7 @@ export default async function PatientHistoryPage({ params }: { params: Promise<{
             consultationType: appt.consultationType ?? null,
             chiefComplaint: appt.chiefComplaint ?? null,
             consultationNotes: appt.consultationNotes ?? null,
-            prescription: appt.prescription
-              ? { id: appt.prescription.id, diagnosis: appt.prescription.diagnosis ?? null }
-              : null,
+            prescription: appt.prescription,
             payment: appt.payment
               ? {
                   id: appt.payment.id,

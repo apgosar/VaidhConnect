@@ -45,6 +45,8 @@ export function constructMessageBody(templateName: string, params: string[]): st
       return `Hi ${params[0] || 'Patient'}, your appointment at ${params[1] || 'the clinic'} has been moved to ${params[2] || 'the new time'}. It was earlier scheduled for ${params[3] || 'the earlier time'}. If this new time does not suit you, please call the clinic on ${params[4] || 'the clinic'}. Thank you.`
     case 'prescription_share':
       return `Hi ${params[0] || 'Patient'}, here is your prescription from ${params[1] || 'the clinic'} for your visit on ${params[2] || 'your visit date'}. Please follow the doctor's advice, and call the clinic on ${params[3] || 'the clinic'} if you have any questions. Wishing you good health. [Prescription PDF attached]`
+    case 'handwritten_prescription_share':
+      return `Hello ${params[0] || 'Patient'}, this is your handwritten prescription by Dr. ${params[1] || 'Doctor'} for your visit at ${params[2] || 'the clinic'} on ${params[3] || 'your visit date'}. Please open the attached PDF to view it. If you have any questions, please call the clinic on ${params[4] || 'the clinic'}. Thank you. [Prescription PDF attached]`
     case 'followup_reminder':
       return `Hi ${params[0] || 'Patient'}, this is a gentle reminder from ${params[1] || 'the clinic'} that your follow-up visit with Dr. ${params[2] || 'Doctor'} is due on ${params[3] || 'the planned date'}. To book your appointment, please call the clinic on ${params[4] || 'the clinic'} or visit ${params[5] || 'our website'}. We hope you are feeling better.`
     case 'patient_pin_reset':
@@ -469,6 +471,37 @@ export async function sendRescheduled(to: string, params: {
       ],
     }],
   }, { messageType: 'Rescheduled', recipientName: params.patientName })
+}
+
+// 10. Handwritten prescription (`handwritten_prescription_share`) — DOCUMENT header (the photos as a PDF) and five
+// body variables, in order of appearance. Nothing the doctor typed on the prescription is passed in here.
+export async function sendHandwrittenPrescription(to: string, params: {
+  patientName: string
+  doctorName: string
+  clinicName: string
+  /** Date and time of the visit, e.g. "23 Dec 2026, 10:30 AM". */
+  visitTime: string
+  clinicPhone: string
+  pdfUrl: string
+  filename: string
+}): Promise<SendResult> {
+  return sendWhatsAppTemplateDetailed(to, {
+    name: 'handwritten_prescription_share',
+    language: { code: 'en' },
+    components: [
+      { type: 'header', parameters: [{ type: 'document', document: { link: params.pdfUrl, filename: params.filename } }] },
+      {
+        type: 'body',
+        parameters: [
+          { type: 'text', text: params.patientName },
+          { type: 'text', text: bareDoctorName(params.doctorName) },
+          { type: 'text', text: params.clinicName },
+          { type: 'text', text: params.visitTime },
+          { type: 'text', text: params.clinicPhone },
+        ],
+      },
+    ],
+  }, { messageType: 'Handwritten Prescription', recipientName: params.patientName })
 }
 
 /**

@@ -1,11 +1,17 @@
 import { getTenant } from '@/lib/tenant/resolve'
-import { tenantDb } from '@/lib/db/tenant'
+import { tenantDb, type TenantDb } from '@/lib/db/tenant'
 import { getSession } from '@/lib/auth/session'
 import { can, forbid } from '@/lib/auth/access'
-import { patientDetailsSchema, parseBody } from '@/lib/validation'
+import { patientDetailsSchema, planIdSchema, parseBody } from '@/lib/validation'
+import { patientPlansOf, planOf } from '@/lib/patientPlans'
 import { audit } from '@/lib/audit'
 import { apiError } from '@/lib/errors'
 import { deleteFile } from '@/lib/storage'
+
+/** Only a plan the clinic has now may be put on a patient. */
+const unknownPlan = async (db: TenantDb, planId: string | null | undefined) =>
+  !!planId && !planOf(patientPlansOf((await db.profile().get()).data()), planId)
+const UNKNOWN_PLAN = { error: 'That patient plan no longer exists. Choose another.' }
 
 // POST — staff register a patient (e.g. at the front desk). Public patient
 // self-registration no longer exists: patients are created as part of a
@@ -19,10 +25,11 @@ export async function POST(request: Request) {
     const denied = forbid(session, 'patients:manage')
     if (denied) return denied
 
-    const parsed = await parseBody(request, patientDetailsSchema)
+    const parsed = await parseBody(request, patientDetailsSchema.extend({ planId: planIdSchema }))
     if ('error' in parsed) return parsed.error
     const d = parsed.data
     const db = tenantDb(tenant)
+    if (await unknownPlan(db, d.planId)) return Response.json(UNKNOWN_PLAN, { status: 400 })
 
     const dup = (await db.col('patients').where('phone', '==', d.phone).get()).docs.find(x => {
       const p = x.data()
@@ -35,7 +42,7 @@ export async function POST(request: Request) {
     const data = {
       phone: d.phone, name: d.name.trim(), dob: new Date(`${d.dob}T00:00:00Z`),
       ...(d.dobApproximate ? { dobApproximate: true } : {}), ...(d.gender ? { gender: d.gender } : {}),
-      medicalHistory: d.medicalHistory || null, email: d.email || null,
+      medicalHistory: d.medicalHistory || null, email: d.email || null, ...(d.planId ? { planId: d.planId } : {}),
       createdAt: now, updatedAt: now, createdBy: `staff:${session.uid}`,
     }
     const ref = db.col('patients').doc()
@@ -58,14 +65,16 @@ export async function PUT(request: Request) {
     const denied = forbid(session, 'patients:manage')
     if (denied) return denied
 
-    const parsed = await parseBody(request, patientDetailsSchema.partial().extend({ id: patientDetailsSchema.shape.name.min(1) }))
+    const parsed = await parseBody(request, patientDetailsSchema.partial().extend({ id: patientDetailsSchema.shape.name.min(1), planId: planIdSchema }))
     if ('error' in parsed) return parsed.error
-    const { id, name, phone, dob, dobApproximate, medicalHistory, email, gender } = parsed.data
+    const { id, name, phone, dob, dobApproximate, medicalHistory, email, gender, planId } = parsed.data
 
     const db = tenantDb(tenant)
     const ref = db.col('patients').doc(id)
     const current = await ref.get()
     if (!current.exists) return Response.json({ error: 'Patient not found' }, { status: 404 })
+
+    if (await unknownPlan(db, planId)) return Response.json(UNKNOWN_PLAN, { status: 400 })
 
     // Two records for the same person on the same number is what the import and the booking forms avoid; editing must not create one.
     const newName = (name ?? current.data()!.name ?? '').trim().toLowerCase()
@@ -92,6 +101,7 @@ export async function PUT(request: Request) {
     if (gender) update.gender = gender
     if (medicalHistory !== undefined) update.medicalHistory = medicalHistory || null
     if (email !== undefined) update.email = email || null
+    if (planId !== undefined) update.planId = planId
     await ref.update(update)
     await audit(tenant, session, 'patient.update', `patients/${id}`)
 

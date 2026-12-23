@@ -6,6 +6,7 @@ import { sessionOwnsAppointment } from '@/lib/modules/patientAccess'
 import { renderPrescriptionPdf } from '@/lib/modules/documents'
 import { rateLimit } from '@/lib/ratelimit'
 import { pdfResponse } from '@/lib/pdfHttp'
+import { ScanError } from '@/lib/modules/rxScans'
 import { apiError } from '@/lib/errors'
 
 export const runtime = 'nodejs'
@@ -44,6 +45,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ app
     if (!pdf) return apiError('NOT_FOUND')
     return pdfResponse(pdf.buffer, pdf.filename)
   } catch (error) {
+    if (error instanceof ScanError) return apiError('NOT_FOUND') // the photos are gone; the typed notes are not for the patient
     console.error('[patient-prescription-pdf]', error)
     return Response.json({ error: 'Could not create the PDF' }, { status: 500 })
   }

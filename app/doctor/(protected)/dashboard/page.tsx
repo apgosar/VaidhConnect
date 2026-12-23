@@ -7,6 +7,8 @@ import { formatDate, formatDateOnly, formatBlockRangeForDay, isMultiDayBlock, du
 import { ageSex } from '@/lib/gender'
 import { ContactButtons } from '@/components/doctor/ContactButtons'
 import { WhatsAppWarningBadge } from '@/components/doctor/WhatsAppWarningBadge'
+import { PlanBadge } from '@/components/doctor/PlanBadge'
+import { patientPlansOf, planOf } from '@/lib/patientPlans'
 import { getUndeliverableWhatsAppPhones, isPatientWhatsAppUndeliverable } from '@/lib/whatsappStatus'
 import { startOfDay, endOfDay, addDays } from 'date-fns'
 import Link from 'next/link'
@@ -62,6 +64,7 @@ export default async function DoctorDashboard() {
 
   const patientsCountSnap = await db.col('patients').count().get()
   const doctorDoc = await db.profile().get()
+  const plans = patientPlansOf(doctorDoc.data())
   const undeliverablePhones = await getUndeliverableWhatsAppPhones(db)
 
   // Process today's appointments (filter out beyond todayEnd, manually join relations)
@@ -84,6 +87,7 @@ export default async function DoctorDashboard() {
           phone: pd.phone,
           dob: pd.dob?.toDate(),
           gender: pd.gender,
+          plan: planOf(plans, pd.planId),
           whatsappUndeliverable: isPatientWhatsAppUndeliverable(
             { phone: pd.phone, whatsappUndeliverable: pd.whatsappUndeliverable },
             undeliverablePhones
@@ -119,6 +123,7 @@ export default async function DoctorDashboard() {
         patient = {
           id: pDoc.id,
           name: pd?.name,
+          plan: planOf(plans, pd?.planId),
           whatsappUndeliverable: isPatientWhatsAppUndeliverable(
             { phone: pd?.phone, whatsappUndeliverable: pd?.whatsappUndeliverable },
             undeliverablePhones
@@ -282,6 +287,7 @@ export default async function DoctorDashboard() {
                       {ageSex(appt.patient?.dob, appt.patient?.gender, ymdInTz(today, tenant.timezone)) && (
                         <span className="font-normal" style={{ color: 'var(--color-sage)' }}>{ageSex(appt.patient?.dob, appt.patient?.gender, ymdInTz(today, tenant.timezone))}</span>
                       )}
+                      <PlanBadge plan={appt.patient?.plan} />
                       {appt.patient?.whatsappUndeliverable && <WhatsAppWarningBadge variant="compact" />}
                     </p>
                     <ContactButtons phone={appt.patient?.phone} name={appt.patient?.name} className="relative z-10 mt-1.5" />
@@ -393,7 +399,8 @@ export default async function DoctorDashboard() {
                 <div>
                   <p className="font-medium text-sm flex items-center gap-1.5" style={{ color: 'var(--color-charcoal)' }}>
                     <span>{appt.patient?.name ?? 'Unknown'}</span>
-                    {appt.patient?.whatsappUndeliverable && <WhatsAppWarningBadge variant="compact" />}
+                    <PlanBadge plan={appt.patient?.plan} />
+                      {appt.patient?.whatsappUndeliverable && <WhatsAppWarningBadge variant="compact" />}
                   </p>
                   <p className="text-xs font-tabular" style={{ color: 'var(--color-sage)' }}>
                     {formatDate(appt.startTime)}{durationLabel(appt.startTime, appt.endTime) && ` · ${durationLabel(appt.startTime, appt.endTime)}`}

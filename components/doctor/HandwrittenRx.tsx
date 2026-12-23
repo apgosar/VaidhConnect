@@ -28,10 +28,19 @@ async function shrink(file: File): Promise<File> {
 }
 
 /**
- * Keep a photo of a handwritten prescription with the visit. "Take photo" opens the phone's camera;
- * "Choose from gallery" opens the photo library (several at once). Photos stay private to the clinic.
+ * Photos of a handwritten prescription, kept with the visit. "Take photo" opens the phone's camera;
+ * "Choose from gallery" opens the photo library (several at once). Once the
+ * prescription is saved, these photos are what the patient receives, so the page is told how many there are
+ * (`onCount`) and when an upload starts, ends or fails: it must not send before the photo is in.
  */
-export function HandwrittenRx({ appointmentId, savedAlready = false }: { appointmentId: string; /** A typed prescription is saved: no upload buttons, and nothing at all when there are no photos. */ savedAlready?: boolean }) {
+export function HandwrittenRx({ appointmentId, savedAlready = false, onCount, onUpload }: {
+  appointmentId: string
+  /** The prescription is saved and not being edited: no upload buttons, and nothing at all when there are no photos. */
+  savedAlready?: boolean
+  onCount?: (count: number) => void
+  /** Called even if this box has since left the screen, so the page never loses track of an upload. */
+  onUpload?: (event: 'start' | 'done' | 'failed') => void
+}) {
   const camera = useRef<HTMLInputElement>(null)
   const gallery = useRef<HTMLInputElement>(null)
   const [scans, setScans] = useState<Scan[]>([])
@@ -39,12 +48,14 @@ export function HandwrittenRx({ appointmentId, savedAlready = false }: { appoint
   const [error, setError] = useState('')
   const { confirm, dialog } = useConfirm()
 
+  const show = useCallback((list: Scan[]) => { setScans(list); onCount?.(list.length) }, [onCount])
+
   const load = useCallback(async () => {
     try {
       const res = await fetch(`/api/appointments/${appointmentId}/rx-scans`)
-      if (res.ok) setScans((await res.json()).scans ?? [])
+      if (res.ok) show((await res.json()).scans ?? [])
     } catch { /* the list is a convenience; adding a photo still works */ }
-  }, [appointmentId])
+  }, [appointmentId, show])
   useEffect(() => { load() }, [load])
 
   const upload = async (list: FileList | null) => {
@@ -52,17 +63,19 @@ export function HandwrittenRx({ appointmentId, savedAlready = false }: { appoint
     if (camera.current) camera.current.value = ''
     if (gallery.current) gallery.current.value = ''
     if (files.length === 0) return
-    setBusy(true); setError('')
+    setBusy(true); setError(''); onUpload?.('start')
+    let outcome: 'done' | 'failed' = 'failed'
     try {
       const fd = new FormData()
       for (const f of await Promise.all(files.map(shrink))) fd.append('photo', f)
       const res = await fetch(`/api/appointments/${appointmentId}/rx-scans`, { method: 'POST', body: fd })
       if (!res.ok) { setError(await readFailure(res, 'Could not add the photo.')); await load(); return }
-      setScans((await res.json()).scans ?? [])
+      show((await res.json()).scans ?? [])
+      outcome = 'done'
     } catch {
       setError(networkFailureText())
     } finally {
-      setBusy(false)
+      setBusy(false); onUpload?.(outcome)
     }
   }
 
@@ -72,7 +85,7 @@ export function HandwrittenRx({ appointmentId, savedAlready = false }: { appoint
     try {
       const res = await fetch(`/api/appointments/${appointmentId}/rx-scans/${scan.id}`, { method: 'DELETE' })
       if (!res.ok) { setError(await readFailure(res, 'Could not remove the photo.')); return }
-      setScans(prev => prev.filter(s => s.id !== scan.id))
+      show(scans.filter(s => s.id !== scan.id))
     } catch {
       setError(networkFailureText())
     }
@@ -89,7 +102,7 @@ export function HandwrittenRx({ appointmentId, savedAlready = false }: { appoint
         <>
           <div>
             <h4 id="hw-rx-title" className="font-semibold text-slate-800 text-sm">Wrote it on paper?</h4>
-            <p className="text-xs text-slate-600">Add a photo of the handwritten prescription to keep with this visit. It is for your records and is not sent to the patient.</p>
+            <p className="text-xs text-slate-600">Add a photo of the handwritten prescription. When you tap Save &amp; share, the patient gets it on WhatsApp as a PDF.</p>
           </div>
 
           {/* capture="environment" opens the rear camera on a phone; on a computer it is an ordinary file picker */}

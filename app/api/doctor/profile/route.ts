@@ -12,6 +12,7 @@ import { FieldValue } from 'firebase-admin/firestore'
 import { apiError } from '@/lib/errors'
 import { cleanAdviceOptions } from '@/lib/advice'
 import { cleanRxSettings } from '@/lib/rxSettings'
+import { cleanPatientPlans } from '@/lib/patientPlans'
 import { cleanBottomNav } from '@/lib/bottomNav'
 import { cleanClinicPhones, MAX_CLINIC_PHONES } from '@/lib/clinicPhones'
 import { MAX_ADVICE_LENGTH, MAX_ADVICE_OPTIONS } from '@/lib/constants'
@@ -192,7 +193,7 @@ export async function PATCH(request: Request) {
       enableChiefComplaint, enableMedicalHistory,
       consultationFee, followUpFee, summaryHour,
       printSettings, removeLetterhead, removeSignature, adviceOptions, phones, bottomNav,
-      googlePlaceId, showGoogleReviews, rxSettings,
+      googlePlaceId, showGoogleReviews, rxSettings, patientPlans,
     } = body
 
     const updateData: Record<string, unknown> = {}
@@ -282,6 +283,13 @@ export async function PATCH(request: Request) {
       const cleaned = cleanRxSettings(rxSettings)
       if (typeof cleaned === 'string') return Response.json({ error: cleaned }, { status: 400 })
       updateData.rxSettings = cleaned
+    }
+
+    // The membership plans a patient can be marked with (name, short code, colour).
+    if (patientPlans !== undefined) {
+      const cleaned = cleanPatientPlans(patientPlans)
+      if (typeof cleaned === 'string') return Response.json({ error: cleaned }, { status: 400 })
+      updateData.patientPlans = cleaned
     }
 
     // Spacing, in mm, left clear for a letterhead's printed artwork.

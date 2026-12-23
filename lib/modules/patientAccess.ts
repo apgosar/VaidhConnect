@@ -327,6 +327,8 @@ export async function listMyPrescriptions(tenant: Tenant, session: PatientSessio
   for (const [id, a] of newest) {
     const rx = await db.col('prescriptions').where('appointmentId', '==', id).limit(1).get()
     if (rx.empty) continue
+    // A handwritten prescription is its photos; with none left there is nothing to download.
+    if (rx.docs[0].data().handwritten === true && !a.rxScans?.length) continue
     visits.push({ appointmentId: id, prescriptionId: rx.docs[0].id, startTime: a.startTime.toDate(), patientName: names.get(a.patientId) ?? null })
   }
   return visits

@@ -25,12 +25,14 @@ const tokens = (s: string) => s.split(/[,\n]/).map(t => t.trim()).filter(Boolean
  * One component for the appointment page and Quick prescription, so the two can never drift apart.
  * `baseDate` (YYYY-MM-DD) is the day the follow-up choices count from: the visit.
  */
-export function PrescriptionFields({ value, onChange, baseDate, remote = false }: {
+export function PrescriptionFields({ value, onChange, baseDate, remote = false, photoOnly = false }: {
   value: RxContent
   onChange: (patch: Partial<RxContent>) => void
   baseDate: string
   /** A consultation by phone or video: starts with the clinic's teleconsultation option chosen, so the printout says so. */
   remote?: boolean
+  /** The visit has a photo of a handwritten prescription: the patient gets only that, and these fields are clinic notes. */
+  photoOnly?: boolean
 }) {
   const uid = useId()
   const { advice: adviceList, settings } = useRxOptions()
@@ -68,7 +70,7 @@ export function PrescriptionFields({ value, onChange, baseDate, remote = false }
 
   return (
     <>
-      <p className="text-xs text-slate-500">All fields are optional. Fill in at least one to save the prescription.</p>
+      <p className="text-xs text-slate-500">{photoOnly ? 'All fields are optional. You can save with just the photo.' : 'All fields are optional. Fill in at least one to save the prescription.'}</p>
 
       {shows('consultationType') && (
         <div className="form-group">
@@ -178,13 +180,13 @@ export function PrescriptionFields({ value, onChange, baseDate, remote = false }
         <ChipRow label="Follow-up after">
           {FOLLOW_UP_CHOICES.map(([label, n]) => <Chip key={label} selected={value.followUpDate === addDaysYmd(baseDate, n)} onClick={() => onChange({ followUpDate: addDaysYmd(baseDate, n) })}>{label}</Chip>)}
         </ChipRow>
-        <p className="text-xs text-slate-500 mt-1">Printed on the prescription. The patient also gets a WhatsApp reminder the day before.</p>
+        <p className="text-xs text-slate-500 mt-1">{photoOnly ? 'The patient gets a WhatsApp reminder the day before, with the date only.' : 'Printed on the prescription. The patient also gets a WhatsApp reminder the day before.'}</p>
       </div>
 
       <div className="form-group">
         <label htmlFor={`${uid}-notes`} className="form-label">Additional Notes</label>
         <textarea id={`${uid}-notes`} className="form-textarea" value={value.notes} onChange={e => onChange({ notes: e.target.value })}
-          placeholder="Anything else for the patient..." rows={2} />
+          placeholder={photoOnly ? 'Anything else to note...' : 'Anything else for the patient...'} rows={2} />
       </div>
     </>
   )
