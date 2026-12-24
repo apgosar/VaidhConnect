@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
   LayoutDashboard, Calendar, Users, Settings, LogOut,
-  Menu, X, CalendarOff, MessageSquare, CalendarPlus, UserCog, ScrollText, FilePlus2
+  Menu, X, CalendarOff, MessageSquare, CalendarPlus, UserCog, ScrollText, FilePlus2, BarChart3
 } from 'lucide-react'
 import { can, type Role, type Permission } from '@/lib/auth/access'
 import { useFocusTrap } from '@/components/ui/useFocusTrap'
@@ -27,6 +27,7 @@ const navItems: Array<{ href: string; icon: typeof Calendar; label: string; perm
   { href: '/doctor/calendar', icon: Calendar, label: 'Calendar', permission: 'appointments:manage' },
   { href: '/doctor/blocked-slots', icon: CalendarOff, label: 'Block Schedule', permission: 'blocked:manage' },
   { href: '/doctor/patients', icon: Users, label: 'Patients', permission: 'patients:manage' },
+  { href: '/doctor/insights', icon: BarChart3, label: 'Insights', permission: 'insights:view' },
   { href: '/doctor/whatsapp-logs', icon: MessageSquare, label: 'WhatsApp Logs', permission: 'logs:view' },
   { href: '/doctor/team', icon: UserCog, label: 'Team', permission: 'team:manage' },
   { href: '/doctor/audit', icon: ScrollText, label: 'Activity Log', permission: 'audit:view' },

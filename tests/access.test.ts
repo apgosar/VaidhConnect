@@ -8,7 +8,7 @@ describe('role permissions', () => {
   })
 
   it('keeps front-desk staff away from clinical records, settings, the team and logs', () => {
-    for (const p of ['prescriptions:manage', 'settings:manage', 'team:manage', 'logs:view', 'audit:view'] as Permission[]) {
+    for (const p of ['prescriptions:manage', 'settings:manage', 'team:manage', 'logs:view', 'insights:view', 'audit:view'] as Permission[]) {
       expect(can('STAFF', p), p).toBe(false)
     }
     for (const p of ['appointments:manage', 'patients:manage', 'blocked:manage', 'payments:manage'] as Permission[]) {
@@ -19,6 +19,7 @@ describe('role permissions', () => {
   it('lets doctors do clinical work and settings but not manage the team or read the audit log', () => {
     expect(can('DOCTOR', 'prescriptions:manage')).toBe(true)
     expect(can('DOCTOR', 'settings:manage')).toBe(true)
+    expect(can('DOCTOR', 'insights:view')).toBe(true)
     expect(can('DOCTOR', 'team:manage')).toBe(false)
     expect(can('DOCTOR', 'audit:view')).toBe(false)
   })
