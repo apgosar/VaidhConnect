@@ -19,6 +19,7 @@ export const PERMISSIONS = {
   'prescriptions:manage': ['OWNER', 'DOCTOR'],
   'settings:manage': ['OWNER', 'DOCTOR'],
   'logs:view': ['OWNER', 'DOCTOR'],
+  'insights:view': ['OWNER', 'DOCTOR'],
   'team:manage': ['OWNER'],
   'audit:view': ['OWNER'],
 } as const satisfies Record<string, readonly Role[]>
