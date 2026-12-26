@@ -61,7 +61,7 @@ Mobile first, Tailwind's default scale: **sm 640 · md 768 · lg 1024 · xl 1280
 - `Container width="wide"` (dashboards): up to 1200 px, with more padding from md and lg.
 - The patient home page (`.container-split`) is one column up to 1023 px, then booking beside the clinic details; the bottom tab bar is
   shown only below lg.
-- The doctor shell shows the sidebar from lg and a menu drawer below it. The calendar opens on the agenda view on phones.
+- The doctor shell shows the sidebar from lg and a menu drawer below it. The calendar has a Week view (7 days) and a Day view (one day); it opens on Day on phones.
 
 ## Checking a change
 ```powershell

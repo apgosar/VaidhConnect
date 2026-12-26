@@ -8,6 +8,8 @@ import { MAX_SLOTS_PER_VISIT } from '@/lib/slots'
 import { ageDobAsDob } from '@/components/ui/AgeDobFields'
 import { PatientEntryFields, usePatientEntry } from '@/components/doctor/PatientEntry'
 import { PlanField } from '@/components/doctor/PlanField'
+import { DoctorPageHeader } from '@/components/doctor/DoctorPageHeader'
+import { SkeletonForm } from '@/components/ui/Skeleton'
 import { LoadingBlock } from '@/components/ui/Spinner'
 
 interface Slot { start: string; end: string; label: string }
@@ -83,7 +85,7 @@ export default function NewAppointmentPage() {
     if (config) setDate(config.today)
   }
 
-  if (!config) return <LoadingBlock className="py-20" />
+  if (!config) return <SkeletonForm className="max-w-3xl" />
 
   if (booked) {
     return (
@@ -104,7 +106,7 @@ export default function NewAppointmentPage() {
 
   return (
     <div className="space-y-6 max-w-3xl animate-fade-in">
-      <h1 className="text-2xl font-bold" style={{ fontFamily: 'var(--font-display)', color: 'var(--color-charcoal)' }}>New Appointment</h1>
+      <DoctorPageHeader title="New Appointment" />
 
       {/* 1. Patient */}
       <section className="card p-5 space-y-4" aria-labelledby="appt-patient">

@@ -17,7 +17,7 @@ export function Chip({ children, selected, onClick, tone = 'neutral', className 
       aria-pressed={selected}
       className={cx(
         'inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-3 text-xs font-medium transition-colors',
-        selected ? 'border-blue-600 bg-blue-600 text-white' : tone === 'danger' ? 'border-red-200 bg-white text-red-600' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50',
+        selected ? 'border-brand bg-brand text-white' : tone === 'danger' ? 'border-red-200 bg-white text-red-600' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50',
         className,
       )}
       style={{ minHeight: 36 }}

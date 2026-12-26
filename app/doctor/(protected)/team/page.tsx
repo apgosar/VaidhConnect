@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { UserPlus, Copy, Check } from 'lucide-react'
-import { LoadingBlock } from '@/components/ui/Spinner'
+import { DoctorPageHeader } from '@/components/doctor/DoctorPageHeader'
+import { SkeletonList } from '@/components/ui/Skeleton'
+import { toast } from '@/components/ui/Toaster'
 
 interface Member { uid: string; email: string | null; name: string | null; role: 'OWNER' | 'DOCTOR' | 'STAFF'; disabled?: boolean }
 
@@ -45,12 +47,13 @@ export default function TeamPage() {
   const update = async (uid: string, patch: { role?: 'DOCTOR' | 'STAFF'; disabled?: boolean }) => {
     const res = await fetch('/api/doctor/team', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid, ...patch }) })
     if (!res.ok) setError((await res.json()).error ?? 'Could not update')
+    else toast('Team member updated')
     load()
   }
 
   return (
     <div className="space-y-6 max-w-3xl animate-fade-in">
-      <h1 className="text-2xl font-bold" style={{ fontFamily: 'var(--font-display)', color: 'var(--color-charcoal)' }}>Team</h1>
+      <DoctorPageHeader title="Team" subtitle="Who can sign in, and what they can do." />
 
       <section className="card p-5 space-y-4">
         <h2 className="font-semibold flex items-center gap-2"><UserPlus size={16} /> Add someone</h2>
@@ -85,7 +88,7 @@ export default function TeamPage() {
       </section>
 
       <section className="card overflow-hidden">
-        {loading ? <LoadingBlock className="py-10" /> : (
+        {loading ? <SkeletonList rows={3} /> : (
           <ul>
             {members.map(m => (
               <li key={m.uid} className="flex flex-wrap items-center gap-3 px-5 py-4" style={{ borderBottom: '1px solid var(--color-sage-border)' }}>

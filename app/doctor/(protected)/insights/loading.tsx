@@ -1,5 +1,5 @@
-import { LoadingBlock } from '@/components/ui/Spinner'
+import { SkeletonPage } from '@/components/ui/Skeleton'
 
 export default function Loading() {
-  return <LoadingBlock label="Working out your insights" />
+  return <SkeletonPage label="Working out your insights" />
 }

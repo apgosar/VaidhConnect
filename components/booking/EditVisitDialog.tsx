@@ -58,7 +58,7 @@ export function EditVisitDialog({ open, appointmentId, patientName, whenText, on
       ) : (
         <div className="space-y-2">
           <button type="button" onClick={onReschedule} className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 text-left hover:bg-slate-50">
-            <CalendarClock size={20} className="shrink-0 text-blue-600" aria-hidden="true" />
+            <CalendarClock size={20} className="shrink-0 text-brand" aria-hidden="true" />
             <span><span className="block font-medium text-slate-800">Reschedule</span><span className="block text-xs text-slate-500">Move it to another day or time</span></span>
           </button>
           <button type="button" onClick={() => setConfirming(true)} className="flex w-full items-center gap-3 rounded-xl border border-red-200 bg-white p-4 text-left hover:bg-red-50">

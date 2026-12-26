@@ -8,6 +8,8 @@ import { PatientEntryFields, usePatientEntry, type KnownPatient } from '@/compon
 import { emptyRx, rxHasContent, rxToPayload, type RxContent } from '@/lib/rxContent'
 import { PrescriptionFields } from '@/components/doctor/PrescriptionFields'
 import { SaveShareBar, type ShareState } from '@/components/doctor/SaveShareBar'
+import { DoctorPageHeader } from '@/components/doctor/DoctorPageHeader'
+import { toast } from '@/components/ui/Toaster'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { WhatsAppIcon } from '@/components/ui/WhatsAppIcon'
@@ -79,6 +81,7 @@ export default function QuickPrescriptionPage() {
       const data = await res.json()
       const result: Saved = { appointmentId: data.appointmentId, prescriptionId: data.prescriptionId, patientName: chosen?.name ?? name.trim(), phone: chosen?.phone ?? phone }
       setSaved(result)
+      toast('Prescription saved', { silent: true }) // the page below says it too
       if (alsoSend) await send(result.prescriptionId)
     } catch {
       setError(networkFailureText())
@@ -97,9 +100,9 @@ export default function QuickPrescriptionPage() {
     const sending = share.state === 'sending'
     return (
       <div className="space-y-5 animate-fade-in max-w-2xl">
-        <h1 className="text-2xl font-bold" style={{ fontFamily: 'var(--font-display)', color: 'var(--color-charcoal)' }}>Quick prescription</h1>
+        <DoctorPageHeader title="Quick prescription" />
         <div className="card p-5 space-y-4">
-          <p className="flex items-center gap-2 font-semibold text-slate-800"><CheckCircle2 size={20} className="text-green-600" aria-hidden="true" /> Prescription saved for {saved.patientName}</p>
+          <p className="flex items-center gap-2 font-semibold text-slate-800"><CheckCircle2 size={20} style={{ color: 'var(--color-success)' }} aria-hidden="true" /> Prescription saved for {saved.patientName}</p>
           {share.state === 'sending' && <Alert variant="info">Sending to {saved.phone} on WhatsApp…</Alert>}
           {share.state === 'sent' && <Alert variant="success">{share.message}. {saved.patientName} has the prescription on WhatsApp, on your clinic letterhead.</Alert>}
           {share.state === 'failed' && <Alert variant="error">{share.message} The prescription is saved. You can try again.</Alert>}
@@ -123,10 +126,7 @@ export default function QuickPrescriptionPage() {
 
   return (
     <div className="space-y-5 animate-fade-in max-w-2xl">
-      <div>
-        <h1 className="text-2xl font-bold" style={{ fontFamily: 'var(--font-display)', color: 'var(--color-charcoal)' }}>Quick prescription</h1>
-        <p className="text-sm mt-1" style={{ color: 'var(--color-sage)' }}>For a consultation by phone or video. Add the patient, write the medicines, and send the prescription on WhatsApp on your clinic letterhead.</p>
-      </div>
+      <DoctorPageHeader title="Quick prescription" subtitle="For a consultation by phone or video. Add the patient, write the medicines, and send the prescription on WhatsApp on your clinic letterhead." />
 
       <section className="card p-5 space-y-4" aria-labelledby="qp-patient">
         <h2 id="qp-patient" className="font-semibold text-slate-800">Patient</h2>

@@ -202,4 +202,14 @@ describe('finding plan patients', () => {
     const { appointments } = await (await calendarRoute(new Request('http://x/api/doctor/appointments'))).json()
     expect(appointments[0].patient.plan).toEqual(HHP)
   })
+  it('gives the calendar only the visits that start in the range it asks for', async () => {
+    const add = (id: string, start: string, end: string) => fs.collection('clinics/c1/appointments').doc(id).set({ doctorId: 'c1', status: 'BOOKED', startTime: new Date(start), endTime: new Date(end) })
+    add('before', '2026-12-09T18:00:00Z', '2026-12-09T18:15:00Z')
+    add('morning', '2026-12-10T04:00:00Z', '2026-12-10T04:15:00Z')
+    add('past-midnight', '2026-12-10T18:15:00Z', '2026-12-10T18:45:00Z') // 23:45 to 00:15 in India
+    add('after', '2026-12-11T04:00:00Z', '2026-12-11T04:15:00Z')
+    const day = 'from=2026-12-09T18:30:00.000Z&to=2026-12-10T18:29:59.999Z'
+    const { appointments } = await (await calendarRoute(new Request(`http://x/api/doctor/appointments?${day}`))).json()
+    expect(appointments.map((a: { id: string }) => a.id)).toEqual(['morning', 'past-midnight'])
+  })
 })

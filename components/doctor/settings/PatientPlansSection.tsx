@@ -44,7 +44,7 @@ export function PatientPlansSection({ value, onChange }: { value?: PatientPlan[]
         ))}
       </ul>
       <Button variant="outline" onClick={add} disabled={plans.length >= MAX_PATIENT_PLANS}><Plus size={16} aria-hidden="true" /> Add plan</Button>
-      <p className="text-xs text-slate-500">If you remove a plan, its patients show as normal patients. Remember to press Save Changes at the top.</p>
+      <p className="text-xs text-slate-500">If you remove a plan, its patients show as normal patients. Remember to press Save All Settings below.</p>
     </Section>
   )
 }

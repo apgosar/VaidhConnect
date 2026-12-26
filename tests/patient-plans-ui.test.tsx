@@ -3,6 +3,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, cleanup, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
+import { format } from 'date-fns'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }))
 
@@ -90,7 +91,7 @@ describe('the calendar', () => {
     stub(); const user = userEvent.setup()
     render(<CalendarPage />)
     const card = (name: string) => screen.getByText(name).closest('[style*="background"]') as HTMLElement
-    for (const view of ['Week', 'Agenda']) {
+    for (const view of ['Week', 'Day']) {
       await user.click(await screen.findByRole('button', { name: view }))
       await screen.findByText('Asha Rao')
       expect(screen.queryByText('HHP')).toBeNull()
@@ -98,6 +99,73 @@ describe('the calendar', () => {
       expect(card('Asha Rao').style.boxShadow).toContain('inset 4px')
       expect(card('Ravi Mehta').style.boxShadow).toBe('')
     }
+  })
+})
+
+describe('the calendar, one day at a time', () => {
+  const at = (days: number, hour: number) => { const d = new Date(START); d.setDate(d.getDate() + days); d.setHours(hour); return d }
+  const visit = (id: string, name: string, days: number) => ({ id, startTime: at(days, 12).toISOString(), endTime: at(days, 13).toISOString(), status: 'BOOKED', patient: person(id, name, null) })
+  const visits = [visit('a1', 'Asha Rao', 0), visit('a2', 'Ravi Mehta', 1)]
+  const title = (days: number) => format(at(days, 12), 'EEEE, dd MMM yyyy')
+  /** Answers like the server: only the visits between `from` and `to`. `hold` keeps a reply back until it is released. */
+  const serve = (hold?: (from: Date) => Promise<void> | undefined) => {
+    const ranges: { from: Date; to: Date }[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.startsWith('/api/doctor/blocked-slots')) return Response.json({ blocks: [] })
+      const query = new URLSearchParams(url.split('?')[1])
+      const from = new Date(query.get('from')!), to = new Date(query.get('to')!)
+      ranges.push({ from, to })
+      await hold?.(from)
+      return Response.json({ appointments: visits.filter(v => new Date(v.startTime) >= from && new Date(v.startTime) <= to) })
+    }))
+    return ranges
+  }
+  const phone = () => vi.stubGlobal('matchMedia', () => ({ matches: true }))
+
+  it('opens on today on a phone, loads only that day, and moves one day at a time', async () => {
+    phone(); const ranges = serve(); const user = userEvent.setup()
+    render(<CalendarPage />)
+    await screen.findByText('Asha Rao')
+    expect(screen.getByText(title(0))).toBeTruthy()
+    expect(screen.queryByText('Ravi Mehta')).toBeNull()
+    expect(ranges).toHaveLength(1)
+    expect(ranges[0].to.getTime() - ranges[0].from.getTime()).toBeLessThan(25 * 3_600_000)
+
+    await user.click(screen.getByRole('button', { name: 'Next day' }))
+    await screen.findByText('Ravi Mehta')
+    expect(screen.getByText(title(1))).toBeTruthy()
+    expect(screen.queryByText('Asha Rao')).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Next day' }))
+    expect(await screen.findByText('No visits on this day')).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: 'Today' }))
+    await screen.findByText('Asha Rao')
+    await user.click(screen.getByRole('button', { name: 'Previous day' }))
+    expect(await screen.findByText(title(-1))).toBeTruthy()
+  })
+  it('still moves seven days at a time in the week, which starts on the day that was open', async () => {
+    phone(); serve(); const user = userEvent.setup()
+    render(<CalendarPage />)
+    await screen.findByText('Asha Rao')
+    await user.click(screen.getByRole('button', { name: 'Week' }))
+    const range = (days: number) => `${format(at(days, 12), 'dd MMM')} – ${format(at(days + 6, 12), 'dd MMM yyyy')}`
+    expect(await screen.findByText(range(0))).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Next 7 days' }))
+    expect(await screen.findByText(range(7))).toBeTruthy()
+  })
+  it('ignores a slow reply for a day that is no longer on screen', async () => {
+    phone(); const user = userEvent.setup()
+    let release = () => {}
+    const slow = new Promise<void>(done => { release = done })
+    const today = new Date(START); today.setHours(0, 0, 0, 0)
+    serve(from => (from.getTime() === today.getTime() ? slow : undefined))
+    render(<CalendarPage />)
+    await user.click(await screen.findByRole('button', { name: 'Next day' }))
+    await screen.findByText('Ravi Mehta')
+    release()
+    await new Promise(done => setTimeout(done, 50))
+    expect(screen.getByText('Ravi Mehta')).toBeTruthy()
   })
 })
 

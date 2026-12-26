@@ -4,37 +4,27 @@ import { useRef, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import {
-  LayoutDashboard, Calendar, Users, Settings, LogOut,
-  Menu, X, CalendarOff, MessageSquare, CalendarPlus, UserCog, ScrollText, FilePlus2, BarChart3
-} from 'lucide-react'
-import { can, type Role, type Permission } from '@/lib/auth/access'
+import { LogOut, Menu, X, Search, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import type { Role } from '@/lib/auth/access'
+import { cx } from '@/components/ui/cx'
 import { useFocusTrap } from '@/components/ui/useFocusTrap'
+import { activeHref, navGroupsFor, SIDEBAR_COOKIE } from '@/components/doctor/nav'
+import { openQuickSearch } from '@/components/doctor/QuickSearch'
 
 interface DoctorSidebarProps {
   doctorName: string
   clinicName: string
-  specialty: string
-  themeColor: string
   logoUrl?: string | null
   role?: Role
+  /** What the user chose last time (see SIDEBAR_COOKIE). Only for the sidebar on big screens. */
+  defaultCollapsed?: boolean
 }
 
-const navItems: Array<{ href: string; icon: typeof Calendar; label: string; permission?: Permission }> = [
-  { href: '/doctor/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
-  { href: '/doctor/appointments/new', icon: CalendarPlus, label: 'New Appointment', permission: 'appointments:manage' },
-  { href: '/doctor/quick-prescription', icon: FilePlus2, label: 'Quick Prescription', permission: 'prescriptions:manage' },
-  { href: '/doctor/calendar', icon: Calendar, label: 'Calendar', permission: 'appointments:manage' },
-  { href: '/doctor/blocked-slots', icon: CalendarOff, label: 'Block Schedule', permission: 'blocked:manage' },
-  { href: '/doctor/patients', icon: Users, label: 'Patients', permission: 'patients:manage' },
-  { href: '/doctor/insights', icon: BarChart3, label: 'Insights', permission: 'insights:view' },
-  { href: '/doctor/whatsapp-logs', icon: MessageSquare, label: 'WhatsApp Logs', permission: 'logs:view' },
-  { href: '/doctor/team', icon: UserCog, label: 'Team', permission: 'team:manage' },
-  { href: '/doctor/audit', icon: ScrollText, label: 'Activity Log', permission: 'audit:view' },
-  { href: '/doctor/settings', icon: Settings, label: 'Settings', permission: 'settings:manage' },
-]
+const rememberCollapsed = (collapsed: boolean) => {
+  document.cookie = `${SIDEBAR_COOKIE}=${collapsed ? 'collapsed' : 'open'}; path=/doctor; max-age=31536000; samesite=lax`
+}
 
-// Subtle botanical leaf watermark for sidebar lower half
+// Subtle botanical leaf watermark for the lower half of the sidebar
 function SidebarBotanical() {
   return (
     <svg
@@ -63,15 +53,28 @@ function SidebarBotanical() {
   )
 }
 
-export default function DoctorSidebar({ doctorName, clinicName, logoUrl, role }: DoctorSidebarProps) {
-  const pathname = usePathname()
-  const [mobileOpen, setMobileOpen] = useState(false)
+interface NavContentProps extends Omit<DoctorSidebarProps, 'defaultCollapsed'> {
+  /** `merged`: the selected item runs into the page beside it. The phone menu floats above the page, so there it is a plain pill. */
+  merged?: boolean
+  collapsed?: boolean
+  onToggle?: () => void
+  onNavigate?: () => void
+}
 
+function NavContent({ doctorName, clinicName, logoUrl, role, merged = false, collapsed = false, onToggle, onNavigate }: NavContentProps) {
+  const current = activeHref(usePathname())
   const router = useRouter()
-  const drawer = useRef<HTMLElement>(null)
-
-  // Escape closes the menu, Tab stays inside it while open, and focus returns to the hamburger afterwards.
-  useFocusTrap(drawer, mobileOpen, () => setMobileOpen(false))
+  // With only icons showing, the name appears beside the one under the pointer or the keyboard focus.
+  const [tip, setTip] = useState<{ label: string; top: number } | null>(null)
+  const tipFor = (label: string) => {
+    if (!collapsed) return {}
+    const show = (e: React.SyntheticEvent<HTMLElement>) => {
+      const box = e.currentTarget.getBoundingClientRect()
+      setTip({ label, top: box.top + box.height / 2 })
+    }
+    const hide = () => setTip(null)
+    return { 'aria-label': label, onMouseEnter: show, onMouseLeave: hide, onFocus: show, onBlur: hide }
+  }
 
   const handleSignOut = async () => {
     try {
@@ -85,100 +88,84 @@ export default function DoctorSidebar({ doctorName, clinicName, logoUrl, role }:
     }
   }
 
-  const NavContent = () => (
-    <div className="flex flex-col h-full relative overflow-hidden">
-      {/* Brand / Clinic Header */}
-      <div
-        className="p-5 flex-shrink-0"
-        style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}
-      >
-        <div className="flex items-center gap-3">
-          {/* Clinic logo, falling back to the leaf emblem when none is set */}
-          <div
-            className="w-10 h-10 rounded-lg flex items-center justify-center text-lg flex-shrink-0 overflow-hidden"
-            style={{ background: 'rgba(201,161,93,0.15)', border: '1px solid rgba(201,161,93,0.25)' }}
-          >
-            {logoUrl ? (
-              <Image
-                src={logoUrl}
-                alt={`${clinicName} logo`}
-                width={40}
-                height={40}
-                className="w-full h-full object-contain bg-white"
-              />
-            ) : (
-              '🌿'
-            )}
-          </div>
-          <div className="min-w-0">
-            <p
-              className="font-bold text-white text-sm truncate leading-snug"
-              style={{ fontFamily: 'var(--font-display)' }}
-            >
-              {clinicName}
-            </p>
-            <p className="text-xs truncate mt-0.5" style={{ color: '#FFFFFF' }}>
-              Dr. {doctorName}
-            </p>
-          </div>
+  const toggleLabel = collapsed ? 'Expand sidebar' : 'Collapse sidebar'
+
+  return (
+    <div className={cx('sidebar', merged && 'sidebar-merged', collapsed && 'sidebar-collapsed')}>
+      {/* Clinic, and the button that collapses the sidebar */}
+      <div className="sidebar-head">
+        <div className="sidebar-logo">
+          {logoUrl ? (
+            <Image src={logoUrl} alt={`${clinicName} logo`} width={40} height={40} className="w-full h-full object-contain bg-white" />
+          ) : (
+            <span aria-hidden="true">🌿</span>
+          )}
         </div>
+        {!collapsed && (
+          <div className="min-w-0 flex-1">
+            <p className="font-bold text-sm line-clamp-2 leading-snug" style={{ fontFamily: 'var(--font-display)' }}>{clinicName}</p>
+            <p className="text-xs truncate mt-0.5">Dr. {doctorName}</p>
+          </div>
+        )}
+        {onToggle && (
+          <button type="button" onClick={() => { setTip(null); onToggle() }} className="sidebar-toggle" aria-expanded={!collapsed} {...tipFor(toggleLabel)} aria-label={toggleLabel}>
+            {collapsed ? <PanelLeftOpen size={18} aria-hidden="true" /> : <PanelLeftClose size={18} aria-hidden="true" />}
+          </button>
+        )}
       </div>
 
-      {/* Nav Items */}
-      <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
-        {navItems.filter(i => !i.permission || can(role, i.permission)).map(({ href, icon: Icon, label }) => {
-          const isActive = pathname === href || pathname.startsWith(`${href}/`)
-          return (
-            <Link
-              key={href}
-              href={href}
-              onClick={() => setMobileOpen(false)}
-              className={`relative flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                isActive
-                  ? 'nav-active-indicator'
-                  : ''
-              }`}
-              style={{
-                color: isActive ? 'var(--color-gold)' : '#FFFFFF',
-                background: isActive ? 'rgba(201,161,93,0.08)' : 'transparent',
-                paddingLeft: isActive ? '20px' : '12px',
-              }}
-            >
-              <Icon size={17} />
-              {label}
-            </Link>
-          )
-        })}
-      </nav>
-
-      {/* Sign Out */}
-      <div className="p-3 flex-shrink-0" style={{ borderTop: '1px solid rgba(255,255,255,0.08)' }}>
-        <button
-          onClick={handleSignOut}
-          className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium w-full transition-colors"
-          style={{ color: '#FFFFFF' }}
-          onMouseEnter={e => { (e.currentTarget as HTMLElement).style.color = 'rgba(255,255,255,0.80)'; (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.06)' }}
-          onMouseLeave={e => { (e.currentTarget as HTMLElement).style.color = 'rgba(255,255,255,0.45)'; (e.currentTarget as HTMLElement).style.background = 'transparent' }}
-        >
-          <LogOut size={17} />
-          Sign Out
+      <div className="sidebar-search">
+        <button type="button" onClick={() => { setTip(null); onNavigate?.(); openQuickSearch() }} {...tipFor('Quick search (Ctrl+K)')}>
+          <Search size={16} aria-hidden="true" className="shrink-0" />
+          {!collapsed && <><span className="flex-1 text-left">Jump to…</span><kbd aria-hidden="true" className="hidden lg:block">Ctrl K</kbd></>}
         </button>
       </div>
 
-      {/* Botanical watermark in lower sidebar */}
-      <SidebarBotanical />
+      <nav aria-label="Main" className="sidebar-nav" onScroll={() => setTip(null)}>
+        {navGroupsFor(role).map(({ title, items }) => (
+          <div key={title ?? 'main'} role="group" aria-label={title ?? 'Daily work'} className="sidebar-group">
+            {title && <p aria-hidden="true" className="sidebar-group-title">{collapsed ? '' : title}</p>}
+            {items.map(({ href, icon: Icon, label }) => (
+              <Link key={href} href={href} onClick={() => { setTip(null); onNavigate?.() }} aria-current={href === current ? 'page' : undefined} className="sidebar-item" {...tipFor(label)}>
+                <span className="sidebar-icon"><Icon size={17} aria-hidden="true" /></span>
+                {!collapsed && <span className="truncate">{label}</span>}
+              </Link>
+            ))}
+          </div>
+        ))}
+      </nav>
+
+      <div className="sidebar-foot">
+        <button type="button" onClick={handleSignOut} className="sidebar-item" {...tipFor('Sign Out')}>
+          <span className="sidebar-icon"><LogOut size={17} aria-hidden="true" /></span>
+          {!collapsed && 'Sign Out'}
+        </button>
+      </div>
+
+      {!collapsed && <SidebarBotanical />}
+      {collapsed && tip && <div aria-hidden="true" className="sidebar-tip" style={{ top: tip.top }}>{tip.label}</div>}
     </div>
   )
+}
 
+export default function DoctorSidebar({ defaultCollapsed = false, ...clinic }: DoctorSidebarProps) {
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const [collapsed, setCollapsed] = useState(defaultCollapsed)
+  const drawer = useRef<HTMLElement>(null)
+
+  // Escape closes the menu, Tab stays inside it while open, and focus returns to the hamburger afterwards.
+  useFocusTrap(drawer, mobileOpen, () => setMobileOpen(false))
+
+  const toggle = () => {
+    setCollapsed(!collapsed)
+    rememberCollapsed(!collapsed)
+  }
 
   return (
     <>
       {/* Desktop sidebar */}
-      <aside
-        className="hidden lg:flex w-64 h-screen sticky top-0 flex-col flex-shrink-0 z-40"
-        style={{ background: 'var(--color-forest)' }}
-      >
-        <NavContent />
+      <aside className={cx('sidebar-desktop hidden lg:flex h-screen sticky top-0 flex-col flex-shrink-0 z-40', collapsed ? 'w-16' : 'w-64')}>
+        <NavContent {...clinic} merged collapsed={collapsed} onToggle={toggle} />
       </aside>
 
       {/* Mobile hamburger */}
@@ -217,13 +204,13 @@ export default function DoctorSidebar({ doctorName, clinicName, logoUrl, role }:
           >
             <button
               onClick={() => setMobileOpen(false)}
-              className="absolute top-4 right-4 p-2 rounded-lg"
+              className="absolute top-4 right-3 z-10 p-2 rounded-lg"
               style={{ color: '#FFFFFF' }}
               aria-label="Close menu"
             >
               <X size={20} />
             </button>
-            <NavContent />
+            <NavContent {...clinic} onNavigate={() => setMobileOpen(false)} />
           </aside>
         </>
       )}

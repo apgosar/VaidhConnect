@@ -1,6 +1,25 @@
 @import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,400;1,9..144,500&family=Manrope:wght@300;400;500;600;700;800&display=swap');
 @import "tailwindcss";
 
+/* One colour family. Tailwind's greys are cool blue-greys, which clash with the cream pages, so `slate` is redefined
+   as warm neutrals here; every slate class in the app follows. 500 and darker are readable as text (AA) on white and
+   linen. `brand` is the clinic's own colour: use bg-brand / text-brand / border-brand for anything selected or active. */
+@theme inline {
+  --color-brand: var(--color-forest);
+}
+@theme {
+  --color-slate-50: #FAF8F1;
+  --color-slate-100: #EDE9DC;
+  --color-slate-200: #DDD8C8;
+  --color-slate-300: #BEBCAB;
+  --color-slate-400: #8C9389;
+  --color-slate-500: #5C6B61;
+  --color-slate-600: #4A4A44;
+  --color-slate-700: #3A3A34;
+  --color-slate-800: #2B2B26;
+  --color-slate-900: #1C1C18;
+}
+
 /* ─── Design Tokens ─────────────────────────────────────── */
 :root {
   /* Ayurvedic natural palette */
@@ -27,6 +46,8 @@
   --color-border-input: #7A8B7F;  /* form control outline: 3.6:1 on the field (WCAG 1.4.11 needs 3:1) */
   --color-on-whatsapp: #0B3D2E;   /* text on the WhatsApp green: 6.1:1 */
   --color-on-gold: #2B2B26;       /* text on the gold button, whatever brand green the clinic chose: 5.8:1 */
+
+  --color-selected: #1C5C46;      /* the selected menu item and tab, on linen: a green that still reads as green in small text (7:1) */
 
   /* Semantic aliases */
   --color-primary: var(--color-forest);
@@ -300,7 +321,7 @@ body {
   .form-select:focus,
   .form-textarea:focus {
     border-color: var(--color-forest);
-    box-shadow: 0 0 0 3px rgba(15, 61, 46, 0.10);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-forest) 12%, transparent);
   }
 
   .form-input::placeholder,
@@ -334,7 +355,7 @@ body {
 
 /* Tone-on-tone — forest green family only */
 .badge-blue {
-  background: rgba(15, 61, 46, 0.10);
+  background: color-mix(in srgb, var(--color-forest) 10%, transparent);
   color: var(--color-forest);
 }
 
@@ -351,6 +372,12 @@ body {
 .badge-amber {
   background: rgba(201, 161, 93, 0.15);
   color: var(--color-gold-dark);
+}
+
+/* Solid, for the one thing in a list that needs attention first */
+.badge-gold {
+  background: var(--color-gold);
+  color: var(--color-on-gold);
 }
 
 .badge-gray {
@@ -439,7 +466,7 @@ body {
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  background: rgba(15, 61, 46, 0.10);
+  background: color-mix(in srgb, var(--color-forest) 10%, transparent);
   color: var(--color-forest);
 }
 
@@ -469,22 +496,383 @@ body {
   color: var(--color-pine);
 }
 
-/* ─── Nav active indicator (sidebar) ───────────────────── */
-.nav-active-indicator {
-  position: relative;
+/* ─── Doctor sidebar ────────────────────────────────────── */
+.sidebar-desktop {
+  background: var(--color-forest);
 }
+.sidebar {
+  --tab: var(--color-linen);      /* the selected item is the page's own colour, so the two read as one surface */
+  --tab-curve: 14px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  color: #FFFFFF;
+}
+.sidebar button { cursor: pointer; }
+.sidebar-head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 12px 12px 16px;
+}
+.sidebar-logo {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border: 1px solid rgba(201, 161, 93, 0.25);
+  border-radius: 8px;
+  background: rgba(201, 161, 93, 0.15);
+  font-size: 18px;
+}
+.sidebar-toggle {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+}
+.sidebar-search { flex-shrink: 0; padding: 0 12px; }
+.sidebar-search button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 38px;
+  padding: 0 11px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 8px;
+  font-size: 14px;
+}
+.sidebar-search kbd {
+  padding: 1px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 4px;
+  font-family: var(--font-sans);
+  font-size: 11px;
+}
+.sidebar-nav {
+  flex: 1;
+  min-height: 0;
+  /* room above the first item for its curve */
+  padding: var(--tab-curve) 12px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;          /* a scrollbar would sit between the selected item and the page */
+}
+.sidebar-nav::-webkit-scrollbar { display: none; }
+.sidebar-group-title {
+  height: 30px;
+  padding: 11px 10px 0;
+  overflow: hidden;
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 12px;
+  line-height: 16px;
+}
+.sidebar-foot {
+  flex-shrink: 0;
+  padding: 10px 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.sidebar-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 40px;
+  padding: 0 5px;
+  border-radius: 10px;
+  color: #FFFFFF;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.sidebar-icon {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+}
+.sidebar-item:not([aria-current]):hover,
+.sidebar-toggle:hover,
+.sidebar-search button:hover { background: rgba(255, 255, 255, 0.1); }
+.sidebar-item[aria-current] {
+  background: var(--tab);
+  color: var(--color-selected);
+  font-weight: 700;
+}
+.sidebar-item[aria-current] .sidebar-icon {
+  background: var(--color-selected);
+  color: #FFFFFF;
+}
+/* The page is light and the sidebar dark, so the shared focus ring needs its light half on the outside here. */
+.sidebar :focus-visible { box-shadow: 0 0 0 2px var(--color-forest), 0 0 0 4px #FFFFFF; }
 
-.nav-active-indicator::before {
+/* Beside the page: items reach the sidebar's edge, and the selected one curves out into the page. */
+.sidebar-merged .sidebar-nav { padding-right: 0; }
+.sidebar-merged .sidebar-nav .sidebar-item { border-radius: 12px 0 0 12px; }
+.sidebar-merged .sidebar-nav .sidebar-item:focus-visible { box-shadow: inset 0 0 0 2px var(--color-forest), inset 0 0 0 4px #FFFFFF; }
+.sidebar-merged .sidebar-nav .sidebar-item[aria-current]::before,
+.sidebar-merged .sidebar-nav .sidebar-item[aria-current]::after {
   content: '';
   position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 3px;
-  height: 60%;
-  background: var(--color-gold);
-  border-radius: 0 2px 2px 0;
+  z-index: 1;
+  right: 0;
+  width: var(--tab-curve);
+  height: var(--tab-curve);
+  pointer-events: none;
 }
+.sidebar-merged .sidebar-nav .sidebar-item[aria-current]::before {
+  bottom: 100%;
+  background: radial-gradient(circle at 0 0, transparent calc(var(--tab-curve) - 0.5px), var(--tab) var(--tab-curve));
+}
+.sidebar-merged .sidebar-nav .sidebar-item[aria-current]::after {
+  top: 100%;
+  background: radial-gradient(circle at 0 100%, transparent calc(var(--tab-curve) - 0.5px), var(--tab) var(--tab-curve));
+}
+
+/* Collapsed to icons */
+.sidebar-collapsed .sidebar-head { flex-direction: column; gap: 6px; padding: 16px 0 8px; }
+.sidebar-collapsed .sidebar-search button { justify-content: center; padding: 0; }
+.sidebar-collapsed .sidebar-group-title {
+  height: 1px;
+  margin: 8px 12px 8px 0;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.16);
+}
+.sidebar-tip {
+  position: fixed;
+  left: 72px;
+  z-index: 1;
+  padding: 6px 10px;
+  transform: translateY(-50%);
+  border-radius: 6px;
+  background: var(--color-charcoal);
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar-desktop { transition: width 0.2s ease; }
+}
+
+/* ─── Tabs that run into the page (Settings) ────────────── */
+.tab-strip {
+  --tab-curve: 12px;
+  display: flex;
+  padding: 8px var(--tab-curve) 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: var(--color-slate-200);
+}
+.tab-strip::-webkit-scrollbar { display: none; }
+.tab-strip-tab {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 12px 12px 0 0;
+  color: var(--color-charcoal-mid);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tab-strip-tab:hover { color: var(--color-forest); }
+.tab-strip-tab:focus-visible { box-shadow: inset 0 0 0 3px var(--color-forest); }
+.tab-strip-tab[aria-selected='true'] { background: var(--color-linen); color: var(--color-selected); }
+.tab-strip-tab[aria-selected='true']::before,
+.tab-strip-tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  bottom: 0;
+  width: var(--tab-curve);
+  height: var(--tab-curve);
+  pointer-events: none;
+}
+.tab-strip-tab[aria-selected='true']::before {
+  right: 100%;
+  background: radial-gradient(circle at 0 0, transparent calc(var(--tab-curve) - 0.5px), var(--color-linen) var(--tab-curve));
+}
+.tab-strip-tab[aria-selected='true']::after {
+  left: 100%;
+  background: radial-gradient(circle at 100% 0, transparent calc(var(--tab-curve) - 0.5px), var(--color-linen) var(--tab-curve));
+}
+
+/* ─── Doctor pages: title, loading shapes, messages, quick search ── */
+.page-title {
+  color: var(--color-charcoal);
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.skeleton { border-radius: var(--radius-sm); background: var(--color-slate-200); }
+@keyframes skeleton { 50% { opacity: 0.5; } }
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton { animation: skeleton 1.6s ease-in-out infinite; }
+}
+
+/* Top right, clear of the save bars at the bottom; below the green bar on a phone. */
+.toaster {
+  position: fixed;
+  top: 72px;
+  right: 16px;
+  left: 16px;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+@media (min-width: 1024px) {
+  .toaster { top: 20px; right: 24px; }
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 380px;
+  padding: 6px 6px 6px 14px;
+  border-radius: var(--radius);
+  background: var(--color-forest);
+  box-shadow: var(--shadow-lg);
+  color: #FFFFFF;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  pointer-events: auto;
+}
+.toast-close {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.toast-close:hover { background: rgba(255, 255, 255, 0.12); }
+
+.quick-search-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--color-charcoal);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.quick-search-option[aria-selected='true'] { background: var(--color-primary-bg); color: var(--color-forest); }
+
+/* ─── Calendar: week by time of day ─────────────────────── */
+.week-grid { max-height: max(420px, calc(100vh - 230px)); overflow: auto; }
+.week-grid-inner { min-width: 860px; }
+.week-grid-head {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  border-bottom: 1px solid var(--color-slate-200);
+  background: #FFFEF9;
+}
+.week-grid-gutter { position: relative; flex-shrink: 0; width: 56px; }
+.week-grid-hour {
+  position: absolute;
+  right: 8px;
+  color: var(--color-sage);
+  font-size: 12px;
+  line-height: 1;
+  padding-top: 4px;
+  white-space: nowrap;
+}
+.week-grid-day { flex: 1; min-width: 0; padding: 8px 4px; border-left: 1px solid var(--color-slate-200); text-align: center; }
+.week-grid-date {
+  width: 30px;
+  height: 30px;
+  margin: 2px auto;
+  border-radius: 50%;
+  color: var(--color-charcoal-mid);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 30px;
+}
+.week-grid-day[data-today] .week-grid-date { background: var(--color-forest); color: #FFFFFF; }
+.week-grid-column {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  border-left: 1px solid var(--color-slate-200);
+  /* a line at each hour and a lighter one at each half hour */
+  background-image: linear-gradient(to bottom, var(--color-slate-200) 1px, transparent 1px, transparent 50%, var(--color-slate-100) 50%, var(--color-slate-100) calc(50% + 1px), transparent calc(50% + 1px));
+}
+.week-grid-column[data-today] { background-color: var(--color-primary-bg); }
+.week-grid-visit,
+.week-grid-block {
+  position: absolute;
+  overflow: hidden;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 16px;
+}
+.week-grid-visit { z-index: 2; }
+.week-grid-visit:hover { z-index: 3; box-shadow: var(--shadow-md) !important; }
+.week-grid-block {
+  right: 2px;
+  left: 2px;
+  z-index: 1;
+  border: 1px solid rgba(181, 74, 60, 0.25);
+  background: repeating-linear-gradient(135deg, #FBF0EC 0 8px, #F7E6E0 8px 16px);
+  color: #9A3D31;
+}
+.week-grid-visit:focus-visible,
+.week-grid-block:focus-visible { z-index: 3; }
+/* Behind the visits, so it never strikes through a name. */
+.week-grid-now { position: absolute; right: 0; left: 0; z-index: 1; height: 2px; background: var(--color-danger); pointer-events: none; }
+.week-grid-now::before { content: ''; position: absolute; top: -4px; left: -5px; width: 10px; height: 10px; border-radius: 50%; background: var(--color-danger); }
+
+/* ─── Dashboard: today as a timeline ────────────────────── */
+.timeline-row { position: relative; display: flex; gap: 14px; padding: 12px 20px; transition: background-color 0.15s; }
+.timeline-row:hover { background: var(--color-primary-bg); }
+.timeline-row[data-current] { background: color-mix(in srgb, var(--color-gold) 14%, transparent); }
+.timeline-time { flex-shrink: 0; width: 68px; padding-top: 1px; text-align: right; }
+.timeline-rail { position: relative; flex-shrink: 0; width: 14px; }
+.timeline-rail::before { content: ''; position: absolute; top: -12px; bottom: -12px; left: 6px; width: 2px; background: var(--color-slate-200); }
+.timeline-row:first-child .timeline-rail::before { top: 10px; }
+.timeline-row:last-child .timeline-rail::before { bottom: calc(100% - 10px); }
+.timeline-dot { position: absolute; top: 4px; left: 0; width: 14px; height: 14px; border: 2px solid var(--color-forest); border-radius: 50%; background: #FFFEF9; }
+.timeline-row[data-stage='done'] .timeline-dot { background: var(--color-forest); }
+.timeline-row[data-stage='no-show'] .timeline-dot,
+.timeline-row[data-stage='overdue'] .timeline-dot { border-color: var(--color-danger); }
+.timeline-row[data-current] .timeline-dot { border-color: var(--color-gold-dark); background: var(--color-gold); }
 
 /* ─── Doctor layout (main area on linen) ───────────────── */
 .doctor-main {

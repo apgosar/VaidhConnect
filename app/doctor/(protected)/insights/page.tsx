@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
 import { BarChart3 } from 'lucide-react'
 import type { Metadata } from 'next'
+import { DoctorPageHeader } from '@/components/doctor/DoctorPageHeader'
 import { InsightsReport } from '@/components/doctor/insights/InsightsReport'
 import { PeriodPicker } from '@/components/doctor/insights/PeriodPicker'
 import { Alert } from '@/components/ui/Alert'
@@ -27,10 +28,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="space-y-5 max-w-6xl">
-      <div>
-        <h1 className="text-2xl font-bold" style={{ fontFamily: 'var(--font-display)', color: 'var(--color-charcoal)' }}>Insights</h1>
-        <p className="text-sm" style={{ color: 'var(--color-sage)' }}>Your clinic in numbers, for any month or dates you choose.</p>
-      </div>
+      <DoctorPageHeader title="Insights" subtitle="Your clinic in numbers, for any month or dates you choose." />
       {/* Keyed so that Back, or a new choice, shows the period the page is really for. */}
       <PeriodPicker key={typeof period === 'string' ? 'invalid' : `${period.kind}:${period.from}:${period.to}`} period={typeof period === 'string' ? null : period} today={today} />
       {typeof period === 'string' ? <Alert>{period}</Alert>

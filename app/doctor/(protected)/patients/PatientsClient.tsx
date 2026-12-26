@@ -7,6 +7,8 @@ import {
   Search, Users, ChevronRight, Calendar, ChevronLeft,
   ArrowUpDown, Download, Clock, FilePlus2, X
 } from 'lucide-react'
+import { DoctorPageHeader } from '@/components/doctor/DoctorPageHeader'
+import { SkeletonList } from '@/components/ui/Skeleton'
 import { ContactButtons } from '@/components/doctor/ContactButtons'
 import { WhatsAppWarningBadge } from '@/components/doctor/WhatsAppWarningBadge'
 import { PlanBadge } from '@/components/doctor/PlanBadge'
@@ -119,25 +121,17 @@ export default function PatientsClient({ canPrescribe }: { canPrescribe: boolean
   return (
     <div className="space-y-4 animate-fade-in max-w-4xl">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <h1
-            className="text-2xl font-bold"
-            style={{ fontFamily: 'var(--font-display)', color: 'var(--color-charcoal)' }}
+      <DoctorPageHeader
+        title="Patients"
+        badge={!loading && (
+          <span
+            className="text-xs font-semibold px-2.5 py-0.5 rounded-full font-tabular"
+            style={{ background: 'var(--color-primary-bg)', color: 'var(--color-forest)' }}
           >
-            Patients
-          </h1>
-          {!loading && (
-            <span
-              className="text-xs font-semibold px-2.5 py-0.5 rounded-full font-tabular"
-              style={{ background: 'var(--color-primary-bg)', color: 'var(--color-forest)' }}
-            >
-              {isFiltered ? `${total} of ${totalAll}` : totalAll}
-            </span>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2">
+            {isFiltered ? `${total} of ${totalAll}` : totalAll}
+          </span>
+        )}
+        actions={<>
           <a
             href={exportUrl}
             download
@@ -164,8 +158,8 @@ export default function PatientsClient({ canPrescribe }: { canPrescribe: boolean
               <option value={30}>30</option>
             </select>
           </div>
-        </div>
-      </div>
+        </>}
+      />
 
       {/* Search + Sort Bar */}
       <div className="flex flex-col sm:flex-row gap-2.5">
@@ -268,7 +262,9 @@ export default function PatientsClient({ canPrescribe }: { canPrescribe: boolean
       </div>
 
       {/* Results */}
-      {patients.length === 0 && !loading ? (
+      {patients.length === 0 && loading ? (
+        <SkeletonList rows={6} label="Loading patients" />
+      ) : patients.length === 0 ? (
         <div className="card p-10 text-center">
           {isFiltered ? (
             <div className="space-y-3">
@@ -357,7 +353,7 @@ export default function PatientsClient({ canPrescribe }: { canPrescribe: boolean
                         {patient.nextVisit && (
                           <span
                             className="text-xs font-medium px-1.5 py-0.5 rounded font-tabular whitespace-nowrap"
-                            style={{ background: 'rgba(15,61,46,0.08)', color: 'var(--color-forest)' }}
+                            style={{ background: 'var(--color-primary-bg)', color: 'var(--color-forest)' }}
                           >
                             Next: {formatDateOnly(patient.nextVisit)}
                           </span>

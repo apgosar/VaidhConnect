@@ -89,7 +89,7 @@ export default function AppointmentHistoryList({
                     </p>
                     {isRemoteVisit(appt) && (
                       <span
-                        className="inline-flex items-center text-blue-600"
+                        className="inline-flex items-center text-brand"
                         title={consultationLabel(appt)}
                         aria-label={consultationLabel(appt)}
                       >

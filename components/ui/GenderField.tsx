@@ -22,7 +22,7 @@ export function GenderField({ value, onChange, disabled, required = true }: {
       </legend>
       <div className="grid grid-cols-3 gap-2">
         {GENDERS.map(g => (
-          <label key={g} className={`relative flex items-center justify-center rounded-lg border text-sm font-medium transition-colors ${disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'} ${value === g ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 bg-white text-slate-700'} focus-within:ring-2 focus-within:ring-blue-300`} style={{ minHeight: 44 }}>
+          <label key={g} className={`relative flex items-center justify-center rounded-lg border text-sm font-medium transition-colors ${disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'} ${value === g ? 'border-brand bg-brand text-white' : 'border-slate-300 bg-white text-slate-700'} focus-within:ring-2 focus-within:ring-brand/40`} style={{ minHeight: 44 }}>
             <input type="radio" name={name} value={g} aria-label={GENDER_LABEL[g]} checked={value === g} onChange={() => onChange(g)} className="sr-only" />
             {GENDER_LABEL[g]}
           </label>

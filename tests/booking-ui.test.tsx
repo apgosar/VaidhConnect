@@ -235,6 +235,7 @@ describe('the calendar', () => {
 
   it('can go back to earlier weeks, asking for that week\'s visits', async () => {
     stubCalendar([])
+    vi.stubGlobal('matchMedia', () => ({ matches: false })) // a wide screen, which opens on the week
     const user = userEvent.setup({ advanceTimers: () => {} })
     render(<CalendarPage />)
     const prev = (await screen.findByRole('button', { name: 'Previous 7 days' })) as HTMLButtonElement

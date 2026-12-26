@@ -93,7 +93,7 @@ export function MedicineList({ medicines, onChange }: { medicines: Medicine[]; o
       <div>
         <div className="flex justify-between items-center mb-3">
           <p className="form-label mb-0">Medicines</p>
-          <button type="button" onClick={addMedicine} className="btn btn-ghost btn-sm text-blue-600">
+          <button type="button" onClick={addMedicine} className="btn btn-ghost btn-sm text-brand">
             <Plus size={14} aria-hidden="true" /> Add medicine
           </button>
         </div>
@@ -129,7 +129,7 @@ export function MedicineList({ medicines, onChange }: { medicines: Medicine[]; o
                 <div role="group" aria-label={`Medicine ${i + 1} dose type`} className="grid grid-cols-2 gap-1 rounded-lg bg-slate-200 p-1">
                   {([['Same dose', false], ['Tapering dose', true]] as const).map(([label, on]) => (
                     <button key={label} type="button" aria-pressed={!!med.taper === on} onClick={() => toggleTaper(i, on)}
-                      className={`rounded-md px-2 py-2 text-sm font-medium transition-colors ${!!med.taper === on ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-600'}`}>
+                      className={`rounded-md px-2 py-2 text-sm font-medium transition-colors ${!!med.taper === on ? 'bg-white text-brand shadow-sm' : 'text-slate-600'}`}>
                       {label}
                     </button>
                   ))}

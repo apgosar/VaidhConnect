@@ -1,10 +1,14 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
-import { Save, Upload, X, Check, Palette, Copy } from 'lucide-react'
+import { Save, Upload, X, Check, Palette, Copy, Building2, CalendarClock, Pill, Globe, KeyRound } from 'lucide-react'
 import { SPECIALTIES, DAYS_OF_WEEK, DEFAULT_TIMINGS } from '@/lib/constants'
 import type { WeeklyTimings, DayTiming } from '@/lib/constants'
 import Image from 'next/image'
+import { DoctorPageHeader } from '@/components/doctor/DoctorPageHeader'
+import { toast } from '@/components/ui/Toaster'
+import { SkeletonForm } from '@/components/ui/Skeleton'
+import { TabPanel, TabStrip } from '@/components/ui/TabStrip'
 import { Alert } from '@/components/ui/Alert'
 import { Switch } from '@/components/ui/Switch'
 import { PrintingSection } from '@/components/doctor/settings/PrintingSection'
@@ -24,7 +28,6 @@ import { GoogleReviewsSection } from '@/components/doctor/settings/GoogleReviews
 import { PasswordSection } from '@/components/doctor/settings/PasswordSection'
 import { failureText, networkFailureText } from '@/lib/clientErrors'
 import { DEFAULT_MARGINS, type PrintMargins } from '@/lib/pdf/layout'
-import { LoadingBlock } from '@/components/ui/Spinner'
 
 interface Doctor {
   name: string; email: string; clinicName: string; logoUrl?: string | null
@@ -54,6 +57,15 @@ interface Doctor {
   showGoogleReviews?: boolean
 }
 
+const SETTINGS_TABS = [
+  { key: 'clinic', label: 'Clinic', icon: Building2 },
+  { key: 'appointments', label: 'Appointments', icon: CalendarClock },
+  { key: 'prescriptions', label: 'Prescriptions', icon: Pill },
+  { key: 'public', label: 'Public page', icon: Globe },
+  { key: 'account', label: 'Account & data', icon: KeyRound },
+] as const
+type SettingsTab = typeof SETTINGS_TABS[number]['key']
+
 export default function SettingsPage() {
   return <SettingsPageContent />
 }
@@ -72,6 +84,18 @@ function SettingsPageContent() {
   const [sameAsWhatsapp, setSameAsWhatsapp] = useState(false)
   // Messages that used to be browser pop-ups: they now show on the page where they can be read and announced.
   const [notice, setNotice] = useState<string | null>(null)
+
+  const [tab, setTab] = useState<SettingsTab>('clinic')
+  // The section is part of the address, so a refresh or a shared link opens the same one.
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get('section')
+    const match = SETTINGS_TABS.find(t => t.key === wanted)
+    if (match) setTab(match.key)
+  }, [])
+  const chooseTab = (key: SettingsTab) => {
+    setTab(key)
+    window.history.replaceState(null, '', `?section=${key}`)
+  }
 
   const [photoPreview, setPhotoPreview] = useState<string | null>(null)
   const [photoFile, setPhotoFile] = useState<File | null>(null)
@@ -277,6 +301,7 @@ function SettingsPageContent() {
       }
 
       setSaved(true)
+      toast('Settings saved')
       setTimeout(() => setSaved(false), 2500)
     } catch (e: any) {
       setNotice(networkFailureText());
@@ -285,19 +310,15 @@ function SettingsPageContent() {
     }
   }
 
-  if (loading) return <LoadingBlock className="py-20" />
+  if (loading) return <SkeletonForm className="max-w-3xl" />
   if (!doctor) return null
 
   return (
-    <div className="space-y-6 max-w-2xl animate-fade-in">
-      <div className="flex justify-between items-center">
-        <h1 className="text-2xl font-bold" style={{ fontFamily: 'var(--font-display)', color: 'var(--color-charcoal)' }}>Settings</h1>
-        <button onClick={handleSave} className="btn btn-primary" disabled={saving}>
-          {saved ? <><Check size={16} /> Saved!</> : saving ? 'Saving...' : <><Save size={16} /> Save Changes</>}
-        </button>
-      </div>
-      {notice && <Alert>{notice}</Alert>}
+    <div className="space-y-6 max-w-3xl animate-fade-in">
+      <DoctorPageHeader title="Settings" subtitle="Save applies to every section, not only the one you are looking at." />
+      <TabStrip idPrefix="settings" label="Settings sections" tabs={SETTINGS_TABS} value={tab} onChange={chooseTab} />
 
+      <TabPanel idPrefix="settings" tab="clinic" active={tab === 'clinic'} className="space-y-6">
       {/* Clinic Branding */}
       <div className="card p-6 space-y-5">
         <h2 className="font-semibold text-slate-800 border-b border-slate-100 pb-3">Clinic Branding</h2>
@@ -542,6 +563,40 @@ function SettingsPageContent() {
         </div>
       </div>
 
+      {/* Payment Details */}
+      <div className="card p-6 space-y-4">
+        <h2 className="font-semibold text-slate-800 border-b border-slate-100 pb-3">Payment Details</h2>
+        <div className="form-group">
+          <label htmlFor="upi-id" className="form-label">UPI ID</label>
+          <input id="upi-id" className="form-input" placeholder="doctor@upi" value={doctor.paymentDetails?.upiId ?? ''} onChange={e => setDoctor((p: any) => p ? { ...p, paymentDetails: { ...p.paymentDetails, upiId: e.target.value } } : p)} />
+        </div>
+        <div className="form-group">
+          <label htmlFor="bank-details" className="form-label">Bank Details</label>
+          <textarea id="bank-details" className="form-textarea" rows={2} placeholder="Bank name, Account no, IFSC..." value={doctor.paymentDetails?.bankDetails ?? ''} onChange={e => setDoctor((p: any) => p ? { ...p, paymentDetails: { ...p.paymentDetails, bankDetails: e.target.value } } : p)} />
+        </div>
+        <div className="form-group">
+          <span className="form-label block">QR Code Image</span>
+          <div className="flex items-center gap-4">
+            <div className="w-28 h-28 rounded-xl border-2 border-dashed border-slate-200 flex items-center justify-center overflow-hidden bg-slate-50">
+              {(qrPreview || doctor.paymentDetails?.qrCodeUrl) ? (
+                <Image src={qrPreview ?? doctor.paymentDetails?.qrCodeUrl!} alt="QR Code" width={112} height={112} className="w-full h-full object-contain" />
+              ) : (
+                <Upload size={24} className="text-slate-300" />
+              )}
+            </div>
+            <div className="space-y-2">
+              <button type="button" onClick={() => qrInputRef.current?.click()} className="btn btn-outline btn-sm">
+                <Upload size={14} /> Upload QR Code
+              </button>
+              <p className="text-xs text-slate-500">PNG, JPG · Max 2MB</p>
+            </div>
+            <input ref={qrInputRef} type="file" accept="image/*" className="hidden" onChange={handleQrChange} />
+          </div>
+        </div>
+      </div>
+      </TabPanel>
+
+      <TabPanel idPrefix="settings" tab="appointments" active={tab === 'appointments'} className="space-y-6">
       {/* Appointment Settings */}
       <div className="card p-6 space-y-4">
         <h2 className="font-semibold text-slate-800 border-b border-slate-100 pb-3">Appointment Settings</h2>
@@ -570,7 +625,7 @@ function SettingsPageContent() {
                     setDoctor((p: any) => p ? { ...p, reminderIntervals: updated } : p)
                   }}
                   className={`px-3 py-1.5 rounded-lg text-sm font-medium border transition-all ${
-                    active ? 'bg-blue-600 text-white border-blue-600' : 'bg-white border-slate-200 text-slate-600'
+                    active ? 'bg-brand text-white border-brand' : 'bg-white border-slate-200 text-slate-600'
                   }`}
                 >
                   {h}h
@@ -666,7 +721,7 @@ function SettingsPageContent() {
                           handleTimingChange(day, 'evening', 'start', '17:00')
                           handleTimingChange(day, 'evening', 'end', '20:00')
                         }}
-                        className={`px-3 py-1 rounded-md text-xs font-medium border transition-all ${!isFullDay ? 'bg-blue-600 text-white border-blue-600' : 'bg-white border-slate-200 text-slate-500'}`}
+                        className={`px-3 py-1 rounded-md text-xs font-medium border transition-all ${!isFullDay ? 'bg-brand text-white border-brand' : 'bg-white border-slate-200 text-slate-500'}`}
                       >
                         Morning + Evening
                       </button>
@@ -679,7 +734,7 @@ function SettingsPageContent() {
                           handleTimingChange(day, 'evening', 'start', '')
                           handleTimingChange(day, 'evening', 'end', '')
                         }}
-                        className={`px-3 py-1 rounded-md text-xs font-medium border transition-all ${isFullDay ? 'bg-blue-600 text-white border-blue-600' : 'bg-white border-slate-200 text-slate-500'}`}
+                        className={`px-3 py-1 rounded-md text-xs font-medium border transition-all ${isFullDay ? 'bg-brand text-white border-brand' : 'bg-white border-slate-200 text-slate-500'}`}
                       >
                         Full Day
                       </button>
@@ -722,49 +777,21 @@ function SettingsPageContent() {
         </div>
       </div>
 
-      {/* Payment Details */}
-      <div className="card p-6 space-y-4">
-        <h2 className="font-semibold text-slate-800 border-b border-slate-100 pb-3">Payment Details</h2>
-        <div className="form-group">
-          <label htmlFor="upi-id" className="form-label">UPI ID</label>
-          <input id="upi-id" className="form-input" placeholder="doctor@upi" value={doctor.paymentDetails?.upiId ?? ''} onChange={e => setDoctor((p: any) => p ? { ...p, paymentDetails: { ...p.paymentDetails, upiId: e.target.value } } : p)} />
-        </div>
-        <div className="form-group">
-          <label htmlFor="bank-details" className="form-label">Bank Details</label>
-          <textarea id="bank-details" className="form-textarea" rows={2} placeholder="Bank name, Account no, IFSC..." value={doctor.paymentDetails?.bankDetails ?? ''} onChange={e => setDoctor((p: any) => p ? { ...p, paymentDetails: { ...p.paymentDetails, bankDetails: e.target.value } } : p)} />
-        </div>
-        <div className="form-group">
-          <span className="form-label block">QR Code Image</span>
-          <div className="flex items-center gap-4">
-            <div className="w-28 h-28 rounded-xl border-2 border-dashed border-slate-200 flex items-center justify-center overflow-hidden bg-slate-50">
-              {(qrPreview || doctor.paymentDetails?.qrCodeUrl) ? (
-                <Image src={qrPreview ?? doctor.paymentDetails?.qrCodeUrl!} alt="QR Code" width={112} height={112} className="w-full h-full object-contain" />
-              ) : (
-                <Upload size={24} className="text-slate-300" />
-              )}
-            </div>
-            <div className="space-y-2">
-              <button type="button" onClick={() => qrInputRef.current?.click()} className="btn btn-outline btn-sm">
-                <Upload size={14} /> Upload QR Code
-              </button>
-              <p className="text-xs text-slate-500">PNG, JPG · Max 2MB</p>
-            </div>
-            <input ref={qrInputRef} type="file" accept="image/*" className="hidden" onChange={handleQrChange} />
-          </div>
-        </div>
-      </div>
-
       <PatientPlansSection value={doctor.patientPlans} onChange={patientPlans => setDoctor(p => (p ? { ...p, patientPlans } : p))} />
+      </TabPanel>
 
+      <TabPanel idPrefix="settings" tab="prescriptions" active={tab === 'prescriptions'} className="space-y-6">
       <RxFieldsSection value={doctor.rxSettings} onChange={rxSettings => setDoctor(p => (p ? { ...p, rxSettings } : p))} />
 
       <AdviceSection value={doctor.adviceOptions} onChange={adviceOptions => setDoctor(p => (p ? { ...p, adviceOptions } : p))} />
 
       <PrintingSection value={doctor} onChange={patch => setDoctor(p => (p ? { ...p, ...patch } : p))} />
+      </TabPanel>
 
+      <TabPanel idPrefix="settings" tab="public" active={tab === 'public'} className="space-y-6">
       <ShowcaseSection />
       <BottomBarSection value={doctor.bottomNav} />
-      <ImportPatientsSection />
+
       <GoogleReviewsSection
         clinicName={doctor.clinicName}
         placeId={doctor.googlePlaceId}
@@ -780,7 +807,7 @@ function SettingsPageContent() {
         <div className="space-y-6">
           {(doctor.products || []).map((prod, idx) => (
             <div key={prod.id} className="relative border border-slate-200 rounded-lg p-4 bg-slate-50/50">
-              <button type="button" onClick={() => handleRemoveProduct(idx)} className="absolute top-3 right-3 text-red-600 hover:text-red-700">
+              <button type="button" onClick={() => handleRemoveProduct(idx)} aria-label={`Remove ${prod.name || 'product'}`} className="absolute top-3 right-3 text-red-600 hover:text-red-700">
                 <X size={18} />
               </button>
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
@@ -828,11 +855,17 @@ function SettingsPageContent() {
           )}
         </div>
       </div>
+      </TabPanel>
+
+      <TabPanel idPrefix="settings" tab="account" active={tab === 'account'} className="space-y-6">
+      <ImportPatientsSection />
 
       <PasswordSection />
+      </TabPanel>
 
-      {/* Sticky Save Bar */}
-      <div className="sticky bottom-4 z-40 mt-8">
+      {/* Sticky Save Bar: the message is here so that it is seen however far down the page the doctor is */}
+      <div className="sticky bottom-4 z-30 mt-8 space-y-2">
+        {notice && <Alert className="shadow-lg !bg-[#FBEFEA]">{notice}</Alert>}
         <button onClick={handleSave} className="btn btn-primary btn-lg w-full shadow-xl shadow-primary/20 ring-1 ring-black/5" disabled={saving}>
           {saved ? <><Check size={18} /> Saved Successfully!</> : saving ? 'Saving...' : <><Save size={18} /> Save All Settings</>}
         </button>

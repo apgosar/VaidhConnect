@@ -24,7 +24,7 @@ export function Switch({ checked, onChange, label, disabled, className }: {
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={cx('relative inline-flex shrink-0 items-center rounded-full transition-colors disabled:opacity-50', checked ? 'bg-blue-600' : 'bg-slate-300', className)}
+      className={cx('relative inline-flex shrink-0 items-center rounded-full transition-colors disabled:opacity-50', checked ? 'bg-brand' : 'bg-slate-300', className)}
       style={{ width: 44, height: 24 }}
     >
       <span

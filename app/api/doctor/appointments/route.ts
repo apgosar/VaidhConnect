@@ -29,6 +29,10 @@ export async function GET(request: Request) {
     if (from) {
       query = query.where('startTime', '>=', new Date(from))
     }
+    // Limited in the query, so that opening one day does not read every later visit as well.
+    if (to) {
+      query = query.where('startTime', '<=', new Date(to))
+    }
     
     query = query.orderBy('startTime', 'asc')
 
@@ -39,7 +43,7 @@ export async function GET(request: Request) {
     ])
     const plans = patientPlansOf(profileSnap.data())
     
-    let appointmentsDocs = snapshot.docs.map((doc: any) => {
+    const appointmentsDocs = snapshot.docs.map((doc: any) => {
       const data = doc.data()
       delete data.cancelTokenHash
       return {
@@ -49,11 +53,6 @@ export async function GET(request: Request) {
         endTime: data.endTime?.toDate(),
       }
     })
-
-    if (to) {
-      const toDate = new Date(to)
-      appointmentsDocs = appointmentsDocs.filter((a: any) => a.endTime <= toDate)
-    }
 
     // Resolve relations manually
     const appointments = await Promise.all(appointmentsDocs.map(async (apt: any) => {
