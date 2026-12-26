@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,400;1,9..144,500&family=Manrope:wght@300;400;500;600;700;800&display=swap');
 @import "tailwindcss";
 
 /* One colour family. Tailwind's greys are cool blue-greys, which clash with the cream pages, so `slate` is redefined
@@ -57,9 +56,10 @@
   --color-accent: var(--color-gold);
 
   /* Typography */
-  --font-display: 'Fraunces', Georgia, serif;
-  --font-sans: 'Manrope', system-ui, sans-serif;
-  --font-mono: 'Manrope', 'Courier New', monospace;
+  /* The two font variables are set on <html> by app/layout.tsx, which loads the files. */
+  --font-display: var(--font-fraunces), Georgia, serif;
+  --font-sans: var(--font-manrope), system-ui, sans-serif;
+  --font-mono: var(--font-manrope), 'Courier New', monospace;
 
   /* Radius scale — sharper on data-dense, softer on patient-facing */
   --radius-xs: 4px;
@@ -573,7 +573,7 @@ body {
   height: 30px;
   padding: 11px 10px 0;
   overflow: hidden;
-  color: rgba(255, 255, 255, 0.75);
+  color: rgba(255, 255, 255, 0.95);   /* readable on the lightest brand colour a clinic can choose */
   font-size: 12px;
   line-height: 16px;
 }
