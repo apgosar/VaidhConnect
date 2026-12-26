@@ -290,7 +290,7 @@ END:VCARD`
                 <div className="mt-4 inline-flex justify-center gap-6 text-sm bg-black/10 rounded-2xl px-6 py-2.5 border border-white/10 backdrop-blur-sm">
                   {doctor.consultationFee && (
                     <div className="flex flex-col items-center">
-                      <span className="text-xs uppercase tracking-wider" style={{ color: 'rgba(255,255,255,0.6)' }}>Consultation</span>
+                      <span className="text-xs uppercase tracking-wider" style={{ color: 'rgba(255,255,255,0.9)' }}>Consultation</span>
                       <span className="font-semibold text-white tracking-wide">{doctor.consultationFee}</span>
                     </div>
                   )}
@@ -299,7 +299,7 @@ END:VCARD`
                   )}
                   {doctor.followUpFee && (
                     <div className="flex flex-col items-center">
-                      <span className="text-xs uppercase tracking-wider" style={{ color: 'rgba(255,255,255,0.6)' }}>Follow-up</span>
+                      <span className="text-xs uppercase tracking-wider" style={{ color: 'rgba(255,255,255,0.9)' }}>Follow-up</span>
                       <span className="font-semibold text-white tracking-wide">{doctor.followUpFee}</span>
                     </div>
                   )}

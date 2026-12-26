@@ -4,16 +4,16 @@ const isProd = process.env.NODE_ENV === 'production'
 
 // Content-Security-Policy. Next's own hydration data needs inline scripts, so
 // 'unsafe-inline' stays for script-src; everything else is locked to the
-// origins the app really uses: Google Fonts, Firebase Auth (sign-in), Google
+// origins the app really uses: Firebase Auth (sign-in), Google
 // Cloud Storage images, and YouTube embeds. Dev mode needs eval for HMR, so
 // the policy is only applied in production builds.
 const csp = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' data: https://fonts.gstatic.com",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self' data:",
   "img-src 'self' data: blob: https://storage.googleapis.com https://*.googleusercontent.com",
-  "connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://fonts.gstatic.com",
+  "connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com",
   "frame-src https://www.youtube.com https://www.youtube-nocookie.com",
   "object-src 'none'",
   "base-uri 'self'",

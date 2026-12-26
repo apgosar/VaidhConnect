@@ -23,7 +23,7 @@ function changeText({ now, before }: Change, days: number, format = (n: number) 
 
 function Highlight({ label, note, children }: { label: string; note?: string; children: React.ReactNode }) {
   return (
-    <div className="min-w-0 rounded-lg p-4" style={{ background: 'rgba(255,255,255,0.08)' }}>
+    <div className="min-w-0 rounded-lg p-4" style={{ background: 'rgba(0,0,0,0.15)' }}>
       <dt className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--color-gold-light)' }}>{label}</dt>
       <dd className="mt-1 text-xl font-bold leading-snug break-words" style={{ fontFamily: 'var(--font-display)' }}>{children}</dd>
       {note && <dd className="mt-1 text-xs">{note}</dd>}

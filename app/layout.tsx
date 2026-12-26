@@ -1,8 +1,14 @@
 import type { Metadata, Viewport } from 'next'
 import { headers } from 'next/headers'
+import { Fraunces, Manrope } from 'next/font/google'
 import './globals.css'
 import { getClinicProfile } from '@/lib/tenant/profile'
 import { themeCss, themeColorOf } from '@/lib/tenant/theme'
+
+// Downloaded when the app is built and served from our own address. A Google Fonts @import in globals.css does not
+// survive the production build, so the live site would silently fall back to the system fonts.
+const fraunces = Fraunces({ subsets: ['latin'], axes: ['opsz'], display: 'swap', variable: '--font-fraunces' })
+const manrope = Manrope({ subsets: ['latin'], display: 'swap', variable: '--font-manrope' })
 
 export async function generateMetadata(): Promise<Metadata> {
   const clinic = await getClinicProfile()
@@ -46,12 +52,12 @@ export default async function RootLayout({
   const css = themeCss(clinic?.data.theme)
 
   return (
-    <html lang="en">
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        {css && <style dangerouslySetInnerHTML={{ __html: css }} />}
-      </head>
+    <html lang="en" className={`${fraunces.variable} ${manrope.variable}`}>
+      {css && (
+        <head>
+          <style dangerouslySetInnerHTML={{ __html: css }} />
+        </head>
+      )}
       <body className="min-h-screen" style={{ backgroundColor: 'var(--color-linen)' }}>
         <a href="#main-content" className="skip-link">Skip to main content</a>
         {children}
