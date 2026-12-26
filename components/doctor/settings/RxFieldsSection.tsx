@@ -72,7 +72,7 @@ export function RxFieldsSection({ value, onChange }: { value?: Partial<RxSetting
           </Button>
         </div>
       )}
-      <p className="text-xs text-slate-500">Remember to press Save Changes at the top.</p>
+      <p className="text-xs text-slate-500">Remember to press Save All Settings below.</p>
     </Section>
   )
 }

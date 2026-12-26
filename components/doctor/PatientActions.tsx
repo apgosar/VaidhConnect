@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Pencil, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
+import { toast } from '@/components/ui/Toaster'
 import { useConfirm } from '@/components/ui/ConfirmDialog'
 import { readFailure, networkFailureText } from '@/lib/clientErrors'
 import { EditPatientDialog, type EditablePatient } from '@/components/doctor/EditPatientDialog'
@@ -21,6 +22,7 @@ export default function PatientActions({ patient, today }: { patient: EditablePa
     try {
       const res = await fetch(`/api/patients?id=${encodeURIComponent(patient.id)}`, { method: 'DELETE' })
       if (!res.ok) { await confirm({ title: 'Could not delete', message: await readFailure(res, 'Could not delete this patient.'), confirmLabel: 'OK', cancelLabel: 'Close' }); return }
+      toast(`${patient.name} deleted`)
       router.push('/doctor/patients'); router.refresh()
     } catch { await confirm({ title: 'Could not delete', message: networkFailureText(), confirmLabel: 'OK', cancelLabel: 'Close' }) }
   }

@@ -22,7 +22,7 @@ export function PlanField({ value, onChange, hint }: { value: string; onChange: 
         {options.map(o => {
           const on = value === o.id
           return (
-            <label key={o.id} title={o.title} className="relative flex cursor-pointer items-center justify-center rounded-lg border px-4 text-sm font-medium transition-colors focus-within:ring-2 focus-within:ring-blue-300"
+            <label key={o.id} title={o.title} className="relative flex cursor-pointer items-center justify-center rounded-lg border px-4 text-sm font-medium transition-colors focus-within:ring-2 focus-within:ring-brand/40"
               style={{ minHeight: 44, borderColor: o.solid, background: on ? o.solid : 'white', color: on ? 'white' : o.solid }}>
               <input type="radio" name={name} value={o.id} checked={on} onChange={() => onChange(o.id)} className="sr-only"
                 aria-label={o.id ? `${o.text}, ${o.title}` : o.text} />

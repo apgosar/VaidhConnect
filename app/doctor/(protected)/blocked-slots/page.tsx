@@ -7,7 +7,9 @@ import { addDaysYmd, formatSlotLabelInTz, toClinicLocal } from '@/lib/time'
 import { blockPresets, describeBlock, wholeDays } from '@/lib/blockLabel'
 import { networkFailureText, readFailure } from '@/lib/clientErrors'
 import { useConfirm } from '@/components/ui/ConfirmDialog'
-import { LoadingBlock } from '@/components/ui/Spinner'
+import { DoctorPageHeader } from '@/components/doctor/DoctorPageHeader'
+import { SkeletonList } from '@/components/ui/Skeleton'
+import { toast } from '@/components/ui/Toaster'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
@@ -140,6 +142,7 @@ export default function BlockedSlotsPage() {
       if (!res.ok) { setEditError(await readFailure(res, 'Could not save the changes')); return }
       const data = await res.json()
       setEditing(null)
+      toast('Blocked period updated')
       setEditConflicts(data.conflicts?.length ? { id, list: data.conflicts } : null)
       fetchBlocks()
     } catch {
@@ -156,6 +159,7 @@ export default function BlockedSlotsPage() {
       })
       if (!res.ok) { setLoadError(await readFailure(res, 'Could not remove the block')); return }
       setCreated(null)
+      toast(scope === 'series' ? 'Blocked periods removed' : 'Blocked period removed')
       fetchBlocks()
     } catch {
       setLoadError(networkFailureText())
@@ -181,7 +185,7 @@ export default function BlockedSlotsPage() {
         </div>
       </Modal>
 
-      <h1 className="text-2xl font-bold" style={{ fontFamily: 'var(--font-display)', color: 'var(--color-charcoal)' }}>Block Schedule</h1>
+      <DoctorPageHeader title="Block Schedule" subtitle="Close times when patients should not be able to book." />
 
       {/* Create form */}
       <div className="card p-6">
@@ -241,7 +245,7 @@ export default function BlockedSlotsPage() {
         <h2 className="font-semibold text-slate-800 mb-3">Blocked Periods</h2>
         {loadError && <Alert className="mb-3">{loadError}</Alert>}
         {loading ? (
-          <LoadingBlock className="py-8" />
+          <SkeletonList rows={3} />
         ) : blocks.length === 0 ? (
           <EmptyState icon={<Clock size={32} />} title="No upcoming blocked periods." hint="Your schedule is fully open. Past blocks are not listed." />
         ) : (

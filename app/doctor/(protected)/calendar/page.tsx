@@ -2,15 +2,18 @@
 
 import { isRemoteVisit } from '@/lib/rxSettings'
 import { useState, useEffect } from 'react'
-import { format, addDays, subDays, parseISO, isSameDay, startOfDay, endOfDay } from 'date-fns'
+import { format, addDays, parseISO, isSameDay, startOfDay, endOfDay } from 'date-fns'
 import Link from 'next/link'
-import { ChevronLeft, ChevronRight, Calendar, Clock, Plus, Video } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Calendar, Plus, Video } from 'lucide-react'
 import { ageSex } from '@/lib/gender'
 import { ContactButtons } from '@/components/doctor/ContactButtons'
 import { WhatsAppWarningBadge } from '@/components/doctor/WhatsAppWarningBadge'
 import { planCardStyle } from '@/components/doctor/PlanBadge'
 import type { PatientPlan } from '@/lib/patientPlans'
-import { formatDate, formatBlockRangeForDay, isMultiDayBlock, durationLabel } from '@/lib/slots'
+import { formatBlockRangeForDay, isMultiDayBlock, durationLabel } from '@/lib/slots'
+import { DoctorPageHeader } from '@/components/doctor/DoctorPageHeader'
+import { WeekGrid } from '@/components/doctor/WeekGrid'
+import { SkeletonList } from '@/components/ui/Skeleton'
 import { LangText } from '@/components/ui/LangText'
 
 interface Appointment {
@@ -35,53 +38,52 @@ interface BlockedSlot {
   reason?: string | null
 }
 
-/** How long the visit is booked for, in minutes. */
-
 export default function CalendarPage() {
   const [startDate, setStartDate] = useState<Date>(() => startOfDay(new Date()))
   const [appointments, setAppointments] = useState<Appointment[]>([])
   const [blockedSlots, setBlockedSlots] = useState<BlockedSlot[]>([])
   const [loading, setLoading] = useState(true)
-  const [view, setView] = useState<'week' | 'agenda'>('week')
-  // A 7-day grid does not fit a phone: start on the agenda there (the toggle still lets the doctor choose).
+  // Unknown until the screen has been measured, so that a phone does not load a week it will not show.
+  const [chosenView, setView] = useState<'week' | 'day' | null>(null)
+  const view = chosenView ?? 'week'
+  // A 7-day grid does not fit a phone: start on one day there (the toggle still lets the doctor choose).
   useEffect(() => {
-    if (window.matchMedia('(max-width: 767px)').matches) setView('agenda')
+    setView(window.matchMedia('(max-width: 767px)').matches ? 'day' : 'week')
   }, [])
 
-  const weekDays = Array.from({ length: 7 }, (_, i) => addDays(startDate, i))
-  const weekStart = weekDays[0]
-  const weekEnd = endOfDay(weekDays[6])
+  const dayCount = view === 'day' ? 1 : 7
+  const days = Array.from({ length: dayCount }, (_, i) => addDays(startDate, i))
+  const rangeEnd = endOfDay(days[dayCount - 1])
   const showingToday = isSameDay(startDate, startOfDay(new Date()))
 
   useEffect(() => {
-    fetchAppointments()
-    fetchBlockedSlots()
-  }, [startDate])
-
-  const fetchAppointments = async () => {
-    setLoading(true)
-    try {
-      const from = weekStart.toISOString()
-      const to = weekEnd.toISOString()
-      const res = await fetch(`/api/doctor/appointments?from=${from}&to=${to}`)
-      const data = await res.json()
-      setAppointments(data.appointments ?? [])
-    } finally {
-      setLoading(false)
+    if (!chosenView) return
+    // The arrows can be pressed faster than the replies arrive: only the range on screen may fill the page.
+    let current = true
+    const range = `from=${startDate.toISOString()}&to=${endOfDay(addDays(startDate, chosenView === 'day' ? 0 : 6)).toISOString()}`
+    const load = async () => {
+      setLoading(true)
+      try {
+        const res = await fetch(`/api/doctor/appointments?${range}`)
+        const data = await res.json()
+        if (current) setAppointments(data.appointments ?? [])
+      } finally {
+        if (current) setLoading(false)
+      }
     }
-  }
-
-  const fetchBlockedSlots = async () => {
-    try {
-      const from = weekStart.toISOString()
-      const to = weekEnd.toISOString()
-      const res = await fetch(`/api/doctor/blocked-slots?from=${from}&to=${to}`)
-      const data = await res.json()
-      setBlockedSlots(data.blocks ?? [])
-    } catch {
-      // non-critical — appointments still render without blocks
+    const loadBlocks = async () => {
+      try {
+        const res = await fetch(`/api/doctor/blocked-slots?${range}`)
+        const data = await res.json()
+        if (current) setBlockedSlots(data.blocks ?? [])
+      } catch {
+        // non-critical — appointments still render without blocks
+      }
     }
-  }
+    load()
+    loadBlocks()
+    return () => { current = false }
+  }, [startDate, chosenView])
 
   // Everything that happened or is booked, past included (only cancelled visits are left out)
   const activeAppointments = appointments.filter(a => a.status !== 'CANCELLED')
@@ -97,22 +99,20 @@ export default function CalendarPage() {
     return blockedSlots.filter(b => parseISO(b.startTime) < dayEnd && parseISO(b.endTime) > dayStart)
   }
 
-  const handlePrevWeek = () => {
-    setStartDate(prev => subDays(prev, 7))
-  }
-
-  const handleNextWeek = () => {
-    setStartDate(prev => addDays(prev, 7))
-  }
+  const step = (direction: 1 | -1) => setStartDate(prev => addDays(prev, direction * dayCount))
+  const stepLabel = view === 'day' ? 'day' : '7 days'
 
   const handleToday = () => {
     setStartDate(startOfDay(new Date()))
   }
 
+  const dayAppts = getApptsForDay(startDate)
+  const dayBlocks = getBlocksForDay(startDate)
+
   const statusColor = (status: string) => {
     switch (status) {
-      case 'BOOKED':    return { background: 'rgba(15,61,46,0.07)', border: '1px solid rgba(15,61,46,0.18)', color: 'var(--color-forest)' }
-      case 'COMPLETED': return { background: 'rgba(28,92,70,0.08)', border: '1px solid rgba(28,92,70,0.20)', color: 'var(--color-pine)' }
+      case 'BOOKED':    return { background: 'color-mix(in srgb, var(--color-forest) 9%, white)', border: '1px solid color-mix(in srgb, var(--color-forest) 28%, white)', color: 'var(--color-forest)' }
+      case 'COMPLETED': return { background: 'var(--color-slate-100)', border: '1px solid var(--color-slate-200)', color: 'var(--color-charcoal-mid)' }
       default:          return { background: 'var(--color-linen-dark)', border: '1px solid var(--color-sage-border)', color: 'var(--color-charcoal)' }
     }
   }
@@ -125,55 +125,45 @@ export default function CalendarPage() {
   return (
     <div className="space-y-5 animate-fade-in">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1
-          className="text-2xl font-bold"
-          style={{ fontFamily: 'var(--font-display)', color: 'var(--color-charcoal)' }}
-        >
-          Calendar
-        </h1>
-        <div className="flex items-center gap-2">
-          <div className="flex rounded-lg overflow-hidden" style={{ border: '1px solid var(--color-sage-border)' }}>
-            <button
-              onClick={() => setView('agenda')}
-              className="px-3 py-1.5 text-sm font-medium transition-colors"
-              style={{
-                background: view === 'agenda' ? 'var(--color-forest)' : 'transparent',
-                color: view === 'agenda' ? 'white' : 'var(--color-sage)',
-              }}
-            >
-              Agenda
-            </button>
-            <button
-              onClick={() => setView('week')}
-              className="px-3 py-1.5 text-sm font-medium transition-colors"
-              style={{
-                background: view === 'week' ? 'var(--color-forest)' : 'transparent',
-                color: view === 'week' ? 'white' : 'var(--color-sage)',
-              }}
-            >
-              Week
-            </button>
+      <DoctorPageHeader
+        title="Calendar"
+        actions={<>
+          <div className="flex rounded-lg overflow-hidden" role="group" aria-label="View" style={{ border: '1px solid var(--color-sage-border)' }}>
+            {(['day', 'week'] as const).map(v => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => setView(v)}
+                aria-pressed={view === v}
+                className="px-3 py-1.5 text-sm font-medium transition-colors"
+                style={{ background: view === v ? 'var(--color-forest)' : 'transparent', color: view === v ? 'white' : 'var(--color-sage)' }}
+              >
+                {v === 'day' ? 'Day' : 'Week'}
+              </button>
+            ))}
           </div>
           <Link href="/doctor/blocked-slots" className="btn btn-outline btn-sm">
-            <Plus size={14} /> Block Time
+            <Plus size={14} aria-hidden="true" /> Block Time
           </Link>
-        </div>
-      </div>
+          <Link href="/doctor/appointments/new" className="btn btn-primary btn-sm">
+            <Plus size={14} aria-hidden="true" /> New Appointment
+          </Link>
+        </>}
+      />
 
-      {/* Week Navigation */}
+      {/* Moves by one day or by seven, depending on the view */}
       <div className="flex items-center justify-between card px-4 py-3">
         <button
-          onClick={handlePrevWeek}
-          className="btn btn-ghost p-2"
-          title="Previous 7 days"
-          aria-label="Previous 7 days"
+          onClick={() => step(-1)}
+          className="btn btn-ghost !p-2"
+          title={`Previous ${stepLabel}`}
+          aria-label={`Previous ${stepLabel}`}
         >
           <ChevronLeft size={18} />
         </button>
         <div className="text-center">
           <p className="font-semibold" style={{ color: 'var(--color-charcoal)' }}>
-            {format(weekStart, 'dd MMM')} – {format(weekEnd, 'dd MMM yyyy')}
+            {view === 'day' ? format(startDate, 'EEEE, dd MMM yyyy') : `${format(startDate, 'dd MMM')} – ${format(rangeEnd, 'dd MMM yyyy')}`}
           </p>
           <button
             onClick={handleToday}
@@ -184,226 +174,135 @@ export default function CalendarPage() {
             Today
           </button>
         </div>
-        <button onClick={handleNextWeek} className="btn btn-ghost p-2" title="Next 7 days" aria-label="Next 7 days">
+        <button onClick={() => step(1)} className="btn btn-ghost !p-2" title={`Next ${stepLabel}`} aria-label={`Next ${stepLabel}`}>
           <ChevronRight size={18} />
         </button>
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center py-12 gap-2" style={{ color: 'var(--color-sage)' }}>
-          <div className="spinner" />
-          <span className="text-sm">Loading appointments...</span>
-        </div>
-      ) : view === 'agenda' ? (
-        // Agenda view
-        <div className="space-y-4">
-          {weekDays.map(day => {
-            const dayAppts = getApptsForDay(day)
-            const dayBlocks = getBlocksForDay(day)
-            const isToday = isSameDay(day, new Date())
-            if (dayAppts.length === 0 && dayBlocks.length === 0) return null
+        <SkeletonList rows={6} label="Loading appointments" />
+      ) : view === 'day' ? (
+        <div className="space-y-2">
+          {(dayAppts.length > 0 || dayBlocks.length > 0) && (
+            <p className="flex items-center gap-2">
+              {dayAppts.length > 0 && (
+                <span
+                  className="text-xs px-2 py-0.5 rounded-full"
+                  style={{ background: 'var(--color-primary-bg)', color: 'var(--color-forest)' }}
+                >
+                  {dayAppts.length} visit{dayAppts.length > 1 ? 's' : ''}
+                </span>
+              )}
+              {dayBlocks.length > 0 && (
+                <span
+                  className="text-xs px-2 py-0.5 rounded-full"
+                  style={{ background: 'rgba(181,74,60,0.08)', color: '#9A3D31' }}
+                >
+                  {dayBlocks.length} blocked
+                </span>
+              )}
+            </p>
+          )}
+          {dayBlocks.map(block => {
+            const blockDates = { startTime: parseISO(block.startTime), endTime: parseISO(block.endTime) }
+            const multiDay = isMultiDayBlock(blockDates)
             return (
-              <div key={day.toISOString()}>
-                <div className="flex items-center gap-2 mb-2" style={{ color: isToday ? 'var(--color-forest)' : 'var(--color-sage)' }}>
-                  <div
-                    className="w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold"
-                    style={{
-                      background: isToday ? 'var(--color-forest)' : 'var(--color-linen-dark)',
-                      color: isToday ? 'white' : 'var(--color-charcoal-mid)',
-                    }}
-                  >
-                    {format(day, 'd')}
-                  </div>
-                  <span className="text-sm font-semibold font-tabular">{format(day, 'EEEE, dd MMM')}</span>
-                  {dayAppts.length > 0 && (
-                    <span
-                      className="text-xs px-2 py-0.5 rounded-full"
-                      style={{ background: 'var(--color-primary-bg)', color: 'var(--color-forest)' }}
-                    >
-                      {dayAppts.length} appt{dayAppts.length > 1 ? 's' : ''}
-                    </span>
-                  )}
-                  {dayBlocks.length > 0 && (
-                    <span
-                      className="text-xs px-2 py-0.5 rounded-full"
-                      style={{ background: 'rgba(181,74,60,0.08)', color: '#B54A3C' }}
-                    >
-                      {dayBlocks.length} blocked
-                    </span>
+            <Link
+              key={block.id}
+              href="/doctor/blocked-slots"
+              className="block card-data p-3 hover:shadow-md transition-shadow"
+              style={{ background: 'rgba(181,74,60,0.06)', border: '1px solid rgba(181,74,60,0.18)', color: '#9A3D31' }}
+            >
+              <div className="flex justify-between items-start">
+                <div>
+                  <p className="font-semibold text-sm">Blocked</p>
+                  {block.reason && <p className="text-xs mt-0.5">{block.reason}</p>}
+                  {multiDay && (
+                    <p className="text-xs mt-0.5">
+                      Multi-day: {format(blockDates.startTime, 'dd MMM')} – {format(blockDates.endTime, 'dd MMM')}
+                    </p>
                   )}
                 </div>
-                <div className="space-y-2 pl-10">
-                  {dayBlocks.map(block => {
-                    const blockDates = { startTime: parseISO(block.startTime), endTime: parseISO(block.endTime) }
-                    const multiDay = isMultiDayBlock(blockDates)
-                    return (
-                    <Link
-                      key={block.id}
-                      href="/doctor/blocked-slots"
-                      className="block card-data p-3 hover:shadow-md transition-shadow"
-                      style={{ background: 'rgba(181,74,60,0.06)', border: '1px solid rgba(181,74,60,0.18)', color: '#B54A3C' }}
-                    >
-                      <div className="flex justify-between items-start">
-                        <div>
-                          <p className="font-semibold text-sm">Blocked</p>
-                          {block.reason && <p className="text-xs opacity-70 mt-0.5">{block.reason}</p>}
-                          {multiDay && (
-                            <p className="text-xs opacity-60 mt-0.5">
-                              Multi-day: {format(blockDates.startTime, 'dd MMM')} – {format(blockDates.endTime, 'dd MMM')}
-                            </p>
-                          )}
-                        </div>
-                        <p className="text-xs font-medium font-tabular shrink-0 ml-2">
-                          {formatBlockRangeForDay(blockDates, day)}
-                        </p>
-                      </div>
-                    </Link>
-                    )
-                  })}
-                  {dayAppts.map(appt => (
-                    // The whole card opens the visit (the name link stretches over it); Call and WhatsApp sit above that link.
-                    <div
-                      key={appt.id}
-                      className="relative block card-data p-3 hover:shadow-md transition-shadow"
-                      style={cardStyle(appt)}
-                    >
-                      <div className="flex justify-between items-start">
-                        <div>
-                          <p className="font-semibold text-sm flex items-center gap-1.5 flex-wrap">
-                            <Link href={`/doctor/appointments/${appt.id}`} className="after:absolute after:inset-0"><LangText>{appt.patient.name}</LangText></Link>
-                            {tagOf(appt) && <span className="font-normal opacity-70">{tagOf(appt)}</span>}
-                            {isRemoteVisit(appt) && (
-                              <span
-                                className="inline-flex items-center text-blue-600"
-                                title="Phone / video consultation"
-                                aria-label="Phone / video consultation"
-                              >
-                                <Video size={14} aria-hidden="true" />
-                              </span>
-                            )}
-                            {planForScreenReader(appt)}
-                            {appt.patient.whatsappUndeliverable && <WhatsAppWarningBadge variant="compact" />}
-                          </p>
-                          <ContactButtons phone={appt.patient.phone} name={appt.patient.name} className="relative z-10 mt-1.5" />
-                          {appt.chiefComplaint && <p className="text-xs opacity-70 mt-0.5">{appt.chiefComplaint}</p>}
-                        </div>
-                        <div className="text-right text-xs shrink-0 ml-2">
-                          <p className="font-medium font-tabular">{format(parseISO(appt.startTime), 'hh:mm a')}</p>
-                          {durationLabel(appt.startTime, appt.endTime) && <p className="opacity-70 font-tabular">{durationLabel(appt.startTime, appt.endTime)}</p>}
-                          <div className="flex gap-1 justify-end mt-1">
-                            {appt.prescription && <span className="badge badge-green" style={{ fontSize: 12 }}>Rx</span>}
-                            {appt.payment && <span className="badge badge-blue" style={{ fontSize: 12 }}>Paid</span>}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                <p className="text-xs font-medium font-tabular shrink-0 ml-2">
+                  {formatBlockRangeForDay(blockDates, startDate)}
+                </p>
               </div>
+            </Link>
             )
           })}
-
-          {activeAppointments.length === 0 && blockedSlots.length === 0 && (
+          {dayAppts.map(appt => (
+            // The whole card opens the visit (the name link stretches over it); Call and WhatsApp sit above that link.
+            <div
+              key={appt.id}
+              className="relative block card-data p-3 hover:shadow-md transition-shadow"
+              style={cardStyle(appt)}
+            >
+              <div className="flex justify-between items-start">
+                <div>
+                  <p className="font-semibold text-sm flex items-center gap-1.5 flex-wrap">
+                    <Link href={`/doctor/appointments/${appt.id}`} className="after:absolute after:inset-0"><LangText>{appt.patient.name}</LangText></Link>
+                    {tagOf(appt) && <span className="font-normal">{tagOf(appt)}</span>}
+                    {isRemoteVisit(appt) && (
+                      <span
+                        className="inline-flex items-center text-brand"
+                        title="Phone / video consultation"
+                        role="img"
+                        aria-label="Phone / video consultation"
+                      >
+                        <Video size={14} aria-hidden="true" />
+                      </span>
+                    )}
+                    {planForScreenReader(appt)}
+                    {appt.patient.whatsappUndeliverable && <WhatsAppWarningBadge variant="compact" />}
+                  </p>
+                  <ContactButtons phone={appt.patient.phone} name={appt.patient.name} className="relative z-10 mt-1.5" />
+                  {appt.chiefComplaint && <p className="text-xs mt-0.5">{appt.chiefComplaint}</p>}
+                </div>
+                <div className="text-right text-xs shrink-0 ml-2">
+                  <p className="font-medium font-tabular">{format(parseISO(appt.startTime), 'hh:mm a')}</p>
+                  {durationLabel(appt.startTime, appt.endTime) && <p className="font-tabular">{durationLabel(appt.startTime, appt.endTime)}</p>}
+                  <div className="flex gap-1 justify-end mt-1">
+                    {appt.prescription && <span className="badge badge-green" style={{ fontSize: 12 }}>Rx</span>}
+                    {appt.payment && <span className="badge badge-blue" style={{ fontSize: 12 }}>Paid</span>}
+                  </div>
+                </div>
+              </div>
+            </div>
+          ))}
+          {dayAppts.length === 0 && dayBlocks.length === 0 && (
             <div className="text-center py-12">
-              <Calendar size={40} className="mx-auto mb-2" style={{ color: 'var(--color-sage-light)' }} />
-              <p style={{ color: 'var(--color-sage)' }}>No upcoming appointments for this period</p>
+              <Calendar size={40} className="mx-auto mb-2" style={{ color: 'var(--color-sage-light)' }} aria-hidden="true" />
+              <p style={{ color: 'var(--color-sage)' }}>No visits on this day</p>
             </div>
           )}
         </div>
       ) : (
-        // Week grid view (desktop-optimized)
-        <div className="card overflow-x-auto">
-          <div className="min-w-[600px]">
-            {/* Day headers */}
-            <div className="grid grid-cols-7 border-b border-slate-100">
-              {weekDays.map(day => {
-                const isToday = isSameDay(day, new Date())
-                const dayAppts = getApptsForDay(day)
-                const dayBlocks = getBlocksForDay(day)
-                return (
-                  <div
-                    key={day.toISOString()}
-                    className="p-3 text-center"
-                    style={{
-                      borderRight: '1px solid var(--color-sage-border)',
-                      background: isToday ? 'var(--color-primary-bg)' : 'transparent',
-                    }}
-                  >
-                    <p className="text-xs font-medium" style={{ color: 'var(--color-sage)' }}>{format(day, 'EEE')}</p>
-                    <div
-                      className="w-7 h-7 rounded-full flex items-center justify-center mx-auto mt-1 text-sm font-bold font-tabular"
-                      style={{
-                        background: isToday ? 'var(--color-forest)' : 'transparent',
-                        color: isToday ? 'white' : 'var(--color-charcoal-mid)',
-                      }}
-                    >
-                      {format(day, 'd')}
-                    </div>
-                    {dayAppts.length > 0 && (
-                      <p className="text-xs mt-1 font-medium" style={{ color: 'var(--color-link)' }}>{dayAppts.length} apt</p>
-                    )}
-                    {dayBlocks.length > 0 && (
-                      <p className="text-xs mt-0.5 font-medium" style={{ color: '#B54A3C' }}>{dayBlocks.length} blocked</p>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-
-            {/* Appointment cells */}
-            <div className="grid grid-cols-7 min-h-[300px]">
-              {weekDays.map(day => {
-                const dayAppts = getApptsForDay(day)
-                const dayBlocks = getBlocksForDay(day)
-                const isToday = isSameDay(day, new Date())
-                return (
-                  <div key={day.toISOString()} className={`border-r border-slate-100 last:border-0 p-2 space-y-1.5 ${isToday ? 'bg-blue-50/40' : ''}`}>
-                    {dayBlocks.map(block => {
-                      const blockDates = { startTime: parseISO(block.startTime), endTime: parseISO(block.endTime) }
-                      return (
-                      <Link
-                        key={block.id}
-                        href="/doctor/blocked-slots"
-                        className="block rounded-lg p-2 text-xs hover:opacity-80 transition-opacity"
-                        style={{ background: 'rgba(181,74,60,0.06)', border: '1px solid rgba(181,74,60,0.18)', color: '#B54A3C' }}
-                      >
-                        <p className="font-semibold truncate">{block.reason || 'Blocked'}</p>
-                        <p className="opacity-70 font-tabular">{formatBlockRangeForDay(blockDates, day)}</p>
-                      </Link>
-                      )
-                    })}
-                    {dayAppts.map(appt => (
-                      <Link
-                        key={appt.id}
-                        href={`/doctor/appointments/${appt.id}`}
-                        className="block rounded-lg p-2 text-xs hover:opacity-80 transition-opacity"
-                        style={cardStyle(appt)}
-                      >
-                        <div className="flex items-center justify-between gap-1">
-                          <p className="font-semibold truncate"><LangText>{appt.patient.name}</LangText>{tagOf(appt) && <span className="font-normal opacity-70"> {tagOf(appt)}</span>}</p>
-                          <div className="flex items-center gap-1 shrink-0">
-                            {planForScreenReader(appt)}
-                            {appt.patient.whatsappUndeliverable && <WhatsAppWarningBadge variant="compact" />}
-                            {isRemoteVisit(appt) && (
-                              <span
-                                className="text-blue-600"
-                                title="Phone / video consultation"
-                                aria-label="Phone / video consultation"
-                              >
-                                <Video size={12} aria-hidden="true" />
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                        <p className="opacity-70 font-tabular">{format(parseISO(appt.startTime), 'hh:mm a')}{durationLabel(appt.startTime, appt.endTime) && ` · ${durationLabel(appt.startTime, appt.endTime)}`}</p>
-                      </Link>
-                    ))}
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-        </div>
+        <WeekGrid
+          days={days}
+          visits={activeAppointments}
+          blocks={blockedSlots}
+          visitStyle={cardStyle}
+          renderVisit={(appt, compact) => {
+            const time = format(parseISO(appt.startTime), 'hh:mm a')
+            const tag = tagOf(appt)
+            const icons = (
+              <span className="flex shrink-0 items-center gap-1">
+                {planForScreenReader(appt)}
+                {appt.patient.whatsappUndeliverable && <WhatsAppWarningBadge variant="compact" />}
+                {isRemoteVisit(appt) && <span className="text-brand" title="Phone / video consultation" role="img" aria-label="Phone / video consultation"><Video size={12} aria-hidden="true" /></span>}
+              </span>
+            )
+            return (
+              <>
+                <span className="flex items-center justify-between gap-1">
+                  <span className="min-w-0 truncate"><span className="font-semibold"><LangText>{appt.patient.name}</LangText></span>{tag && ` ${tag}`}{compact && <span className="font-tabular">, {time}</span>}</span>
+                  {icons}
+                </span>
+                {!compact && <span className="block truncate font-tabular">{time}{durationLabel(appt.startTime, appt.endTime) && ` · ${durationLabel(appt.startTime, appt.endTime)}`}</span>}
+              </>
+            )
+          }}
+        />
       )}
     </div>
   )

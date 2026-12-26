@@ -48,6 +48,7 @@ export function themeCss(theme: unknown): string {
   return `:root{` +
     `--color-forest:${primary};` +
     `--color-forest-dark:${mix(primary, 0, 0.3)};` +
+    `--color-selected:${primary};` +
     `--color-pine:${mix(primary, 255, 0.12)};` +
     `--color-pine-light:${mix(primary, 255, 0.25)};` +
     `--color-primary-bg:rgba(${r},${g},${b},0.06);` +

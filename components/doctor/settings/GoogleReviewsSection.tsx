@@ -215,16 +215,16 @@ export function GoogleReviewsSection({
           )}
         </div>
         <p className="text-xs text-slate-500 mt-1">
-          Remember to click <strong>Save Changes</strong> after connecting your Place ID.
+          Remember to click <strong>Save All Settings</strong> after connecting your Place ID.
         </p>
       </div>
 
       {refreshError && <p className="text-xs text-red-600">{refreshError}</p>}
 
       {preview && (
-        <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3.5 py-3 text-xs text-emerald-900 flex flex-wrap items-center justify-between gap-2">
+        <div className="alert alert-success !text-xs flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <CheckCircle2 size={15} className="text-emerald-700 shrink-0" aria-hidden="true" />
+            <CheckCircle2 size={15} className="shrink-0" aria-hidden="true" />
             <span>
               Connected to <strong>{preview.displayName || 'Google Business Profile'}</strong>
               {preview.rating !== null && (

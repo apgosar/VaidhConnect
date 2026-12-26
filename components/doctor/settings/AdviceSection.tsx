@@ -49,7 +49,7 @@ export function AdviceSection({ value, onChange }: { value?: string[]; onChange:
       <Button variant="ghost" size="sm" onClick={() => onChange([...DEFAULT_ADVICE])}>
         <RotateCcw size={14} aria-hidden="true" /> Use the suggested list
       </Button>
-      <p className="text-xs text-slate-500">Remember to press Save Changes at the top.</p>
+      <p className="text-xs text-slate-500">Remember to press Save All Settings below.</p>
     </Section>
   )
 }

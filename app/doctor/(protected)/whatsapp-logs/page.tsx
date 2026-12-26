@@ -3,6 +3,8 @@
 import { useState, useEffect, useCallback } from 'react'
 import { format, parseISO } from 'date-fns'
 import { MessageSquare, CheckCircle2, XCircle, RefreshCw, ChevronDown, Phone, Info, Copy, Check, X } from 'lucide-react'
+import { DoctorPageHeader } from '@/components/doctor/DoctorPageHeader'
+import { SkeletonList } from '@/components/ui/Skeleton'
 import { Alert } from '@/components/ui/Alert'
 import { isWhatsAppUndeliverableError } from '@/lib/whatsappStatus'
 import { WhatsAppWarningBadge } from '@/components/doctor/WhatsAppWarningBadge'
@@ -179,8 +181,8 @@ function LogCard({ log }: { log: WhatsAppLog }) {
               >
                 {copied ? (
                   <>
-                    <Check size={11} className="text-green-600" />
-                    <span className="text-green-600">Copied</span>
+                    <Check size={11} style={{ color: 'var(--color-success)' }} />
+                    <span style={{ color: 'var(--color-success)' }}>Copied</span>
                   </>
                 ) : (
                   <>
@@ -313,27 +315,16 @@ export default function WhatsAppLogsPage() {
   return (
     <div className="space-y-5 animate-fade-in">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1
-            className="text-2xl font-bold"
-            style={{ fontFamily: 'var(--font-display)', color: 'var(--color-charcoal)' }}
-          >
-            WhatsApp Logs
-          </h1>
-          <p className="text-sm mt-0.5" style={{ color: 'var(--color-sage)' }}>
-            All WhatsApp messages sent by the system
-          </p>
-        </div>
-        <button
-          onClick={() => fetchLogs()}
-          disabled={loading}
-          className="btn btn-outline btn-sm flex items-center gap-1.5"
-        >
-          <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-          Refresh
-        </button>
-      </div>
+      <DoctorPageHeader
+        title="WhatsApp Logs"
+        subtitle="All WhatsApp messages sent by the system"
+        actions={
+          <button onClick={() => fetchLogs()} disabled={loading} className="btn btn-outline btn-sm">
+            <RefreshCw size={13} aria-hidden="true" className={loading ? 'animate-spin' : ''} />
+            Refresh
+          </button>
+        }
+      />
 
       {/* Quick Date Filter Chips */}
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -385,7 +376,7 @@ export default function WhatsAppLogsPage() {
             className="card-data p-4 text-center transition-all hover:shadow-md cursor-pointer"
             style={{
               border: statusFilter === 'all' ? '1.5px solid var(--color-forest)' : '1px solid var(--color-sage-border)',
-              background: statusFilter === 'all' ? 'rgba(15,61,46,0.04)' : undefined,
+              background: statusFilter === 'all' ? 'var(--color-primary-bg)' : undefined,
             }}
           >
             <p className="text-2xl font-bold font-tabular" style={{ color: 'var(--color-forest)' }}>
@@ -442,7 +433,7 @@ export default function WhatsAppLogsPage() {
             className="card-data p-4 text-center transition-all hover:shadow-md cursor-pointer"
             style={{
               border: dateRange === 'today' ? '2px solid var(--color-link)' : '1px solid var(--color-sage-border)',
-              background: dateRange === 'today' ? 'rgba(15,61,46,0.05)' : undefined,
+              background: dateRange === 'today' ? 'var(--color-primary-bg)' : undefined,
             }}
           >
             <p className="text-2xl font-bold font-tabular" style={{ color: 'var(--color-link)' }}>
@@ -459,10 +450,7 @@ export default function WhatsAppLogsPage() {
       {error && <Alert>{error}</Alert>}
 
       {loading ? (
-        <div className="flex items-center justify-center py-16 gap-2" style={{ color: 'var(--color-sage)' }}>
-          <div className="spinner" />
-          <span className="text-sm">Loading logs...</span>
-        </div>
+        <SkeletonList rows={6} label="Loading logs" />
       ) : logs.length === 0 && !error ? (
         <div className="card p-12 text-center">
           <div

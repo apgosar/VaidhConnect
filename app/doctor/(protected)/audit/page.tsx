@@ -3,6 +3,7 @@ import { getTenant } from '@/lib/tenant/resolve'
 import { tenantDb } from '@/lib/db/tenant'
 import { formatDateTimeInTz } from '@/lib/time'
 import { notFound } from 'next/navigation'
+import { DoctorPageHeader } from '@/components/doctor/DoctorPageHeader'
 import { ResponsiveTable } from '@/components/ui/ResponsiveTable'
 import type { Metadata } from 'next'
 
@@ -20,8 +21,7 @@ export default async function AuditPage() {
 
   return (
     <div className="space-y-4 max-w-5xl animate-fade-in">
-      <h1 className="text-2xl font-bold" style={{ fontFamily: 'var(--font-display)', color: 'var(--color-charcoal)' }}>Activity log</h1>
-      <p className="text-sm" style={{ color: 'var(--color-sage)' }}>The most recent 200 actions on patient, appointment, prescription and payment records.</p>
+      <DoctorPageHeader title="Activity log" subtitle="The most recent 200 actions on patient, appointment, prescription and payment records." />
       <ResponsiveTable
         caption="Activity log"
         empty="Nothing recorded yet."

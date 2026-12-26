@@ -1,9 +1,13 @@
 import Link from 'next/link'
+import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { getSession } from '@/lib/auth/session'
 import { getTenant } from '@/lib/tenant/resolve'
 import { tenantDb } from '@/lib/db/tenant'
 import DoctorSidebar from '@/components/doctor/DoctorSidebar'
+import { QuickSearch } from '@/components/doctor/QuickSearch'
+import { SIDEBAR_COOKIE } from '@/components/doctor/nav'
+import { Toaster } from '@/components/ui/Toaster'
 import SiteFooter from '@/components/SiteFooter'
 import type { Metadata } from 'next'
 
@@ -28,9 +32,8 @@ export default async function DoctorLayout({
   const rawDoctorName = doctorProfile?.name || session.name || 'Doctor'
   const doctorName = rawDoctorName.replace(/^Dr\.?\s*/i, '')
   const clinicName = doctorProfile?.clinicName || session.clinicName || 'Clinic'
-  const specialty = doctorProfile?.specialty || session.specialty || 'General Physician'
-  const themeColor = doctorProfile?.themeColor || session.themeColor || '#0F3D2E'
   const logoUrl = doctorProfile?.logoUrl ?? null
+  const collapsed = (await cookies()).get(SIDEBAR_COOKIE)?.value === 'collapsed'
 
   return (
     <div className="min-h-screen flex" style={{ backgroundColor: 'var(--color-linen)' }}>
@@ -39,10 +42,11 @@ export default async function DoctorLayout({
         role={session.role}
         doctorName={doctorName}
         clinicName={clinicName}
-        specialty={specialty}
-        themeColor={themeColor}
         logoUrl={logoUrl}
+        defaultCollapsed={collapsed}
       />
+      <QuickSearch role={session.role} />
+      <Toaster />
 
       {/* Main content */}
       <div className="flex-1 min-w-0 flex flex-col">

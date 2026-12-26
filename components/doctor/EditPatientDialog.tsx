@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { AgeDobFields, ageDobComplete, ageDobFromDob, type AgeDob } from '@/components/ui/AgeDobFields'
 import { GenderField } from '@/components/ui/GenderField'
 import { PlanField } from '@/components/doctor/PlanField'
+import { toast } from '@/components/ui/Toaster'
 import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { Alert } from '@/components/ui/Alert'
@@ -46,6 +47,7 @@ export function EditPatientDialog({ patient, today, open, onClose, onSaved }: {
       })
       if (!res.ok) { setError(await readFailure(res, 'Could not save the changes.')); return }
       onClose()
+      toast('Patient details saved')
       onSaved()
     } catch { setError(networkFailureText()) } finally { setBusy(false) }
   }

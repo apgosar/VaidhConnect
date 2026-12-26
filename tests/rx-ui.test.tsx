@@ -187,7 +187,7 @@ describe('Save & share on the appointment page', () => {
 
 describe('which tab a visit opens on', () => {
   afterEach(() => { window.history.pushState({}, '', '/') })
-  const selected = () => screen.getAllByRole('button').filter(b => b.className.includes('border-blue-600')).map(b => b.textContent)
+  const selected = () => screen.getAllByRole('button').filter(b => b.className.includes('border-brand')).map(b => b.textContent)
 
   it('a doctor opens straight on the prescription', async () => {
     render(<AppointmentView canPrescribe />)

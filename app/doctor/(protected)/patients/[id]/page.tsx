@@ -7,6 +7,8 @@ import { can } from '@/lib/auth/access'
 import Link from 'next/link'
 import PatientPinActions from '@/components/doctor/PatientPinActions'
 import PatientActions from '@/components/doctor/PatientActions'
+import { DoctorPageHeader } from '@/components/doctor/DoctorPageHeader'
+import { LangText } from '@/components/ui/LangText'
 import { ContactButtons } from '@/components/doctor/ContactButtons'
 import { WhatsAppWarningBadge } from '@/components/doctor/WhatsAppWarningBadge'
 import { getUndeliverableWhatsAppPhones, isPatientWhatsAppUndeliverable } from '@/lib/whatsappStatus'
@@ -103,39 +105,28 @@ export default async function PatientHistoryPage({ params }: { params: Promise<{
   return (
     <div className="space-y-5 max-w-3xl animate-fade-in">
       {/* Header */}
-      <div className="flex items-start gap-3">
-        <Link href="/doctor/patients" className="btn btn-ghost p-2 -ml-2 mt-1" style={{ color: 'var(--color-sage)' }}>
-          <ArrowLeft size={20} />
-        </Link>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-3">
-            <div
-              className="w-14 h-14 rounded-2xl flex items-center justify-center text-white text-xl font-bold flex-shrink-0"
-              style={{ background: 'var(--color-forest)' }}
-            >
-              {patient.name.charAt(0).toUpperCase()}
-            </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <h1 className="text-xl font-bold [overflow-wrap:anywhere]" style={{ fontFamily: 'var(--font-display)', color: 'var(--color-charcoal)' }}>
-                  {patient.name}
-                </h1>
-                <PlanBadge plan={plan} />
-                <span
-                  className="text-xs font-bold px-2 py-0.5 rounded-full font-tabular tracking-wide"
-                  style={{ background: 'var(--color-primary-bg)', color: 'var(--color-forest)' }}
-                >
-                  {formatPatientId(patient.id)}
-                </span>
-              </div>
-              <p className="text-sm font-tabular mt-0.5" style={{ color: 'var(--color-sage)' }}>{age} years</p>
-              <ContactButtons phone={patient.phone} name={patient.name} className="mt-2" />
-              {whatsappUndeliverable && <WhatsAppWarningBadge variant="banner" className="mt-2.5" />}
-              {patient.email && <p className="text-xs mt-0.5 break-all" style={{ color: 'var(--color-sage-light)' }}>{patient.email}</p>}
-            </div>
+      <DoctorPageHeader
+        title={<LangText>{patient.name}</LangText>}
+        badge={<>
+          <PlanBadge plan={plan} />
+          <span className="text-xs font-bold px-2 py-0.5 rounded-full font-tabular tracking-wide" style={{ background: 'var(--color-primary-bg)', color: 'var(--color-forest)' }}>
+            {formatPatientId(patient.id)}
+          </span>
+        </>}
+        subtitle={<span className="font-tabular">{age} years</span>}
+        leading={<>
+          <Link href="/doctor/patients" className="btn btn-ghost !p-2 -ml-2" aria-label="Back to patients" style={{ color: 'var(--color-sage)' }}>
+            <ArrowLeft size={20} aria-hidden="true" />
+          </Link>
+          <div aria-hidden="true" className="w-12 h-12 rounded-2xl hidden sm:flex items-center justify-center text-white text-xl font-bold flex-shrink-0" style={{ background: 'var(--color-forest)' }}>
+            {patient.name.charAt(0).toUpperCase()}
           </div>
-        </div>
-      </div>
+        </>}
+      >
+        {patient.email && <p className="text-xs mt-0.5 break-all" style={{ color: 'var(--color-sage)' }}>{patient.email}</p>}
+        <ContactButtons phone={patient.phone} name={patient.name} className="mt-2" />
+        {whatsappUndeliverable && <WhatsAppWarningBadge variant="banner" className="mt-2.5" />}
+      </DoctorPageHeader>
 
       {/* A prescription for this patient without a visit (a call or a message): they are already picked on the next screen */}
       {can(session?.role, 'prescriptions:manage') && patient.phone && (

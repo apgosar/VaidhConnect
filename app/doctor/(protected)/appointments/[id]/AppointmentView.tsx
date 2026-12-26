@@ -7,6 +7,9 @@ import {
   CheckCircle2, Edit3, Save, Pill,
   Download, Printer, Pencil, Eye, RefreshCw, History
 } from 'lucide-react'
+import { DoctorPageHeader } from '@/components/doctor/DoctorPageHeader'
+import { toast } from '@/components/ui/Toaster'
+import { SkeletonForm } from '@/components/ui/Skeleton'
 import { ContactButtons } from '@/components/doctor/ContactButtons'
 import { WhatsAppWarningBadge } from '@/components/doctor/WhatsAppWarningBadge'
 import AppointmentHistoryList, { type HistoryAppointment } from '@/components/doctor/AppointmentHistoryList'
@@ -178,6 +181,7 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
     try {
       if (await write(`/api/appointments/${id}`, 'PATCH', { consultationNotes: notes }, 'Could not save the notes.')) {
         setEditingNotes(false)
+        toast('Notes saved')
         fetchAppt(true)
       }
     } finally {
@@ -186,7 +190,10 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
   }
 
   const markCompleted = async () => {
-    if (await write(`/api/appointments/${id}`, 'PATCH', { status: 'COMPLETED' }, 'Could not mark this appointment as done.')) fetchAppt(true)
+    if (await write(`/api/appointments/${id}`, 'PATCH', { status: 'COMPLETED' }, 'Could not mark this appointment as done.')) {
+      toast('Marked as done')
+      fetchAppt(true)
+    }
   }
 
   const phoneOk = !!appt && /^\+\d{8,15}$/.test(appt.patient.phone)
@@ -223,11 +230,12 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
       // One tap does both: the doctor never has to confirm a second time.
       if (alsoSend) {
         const res = await fetch(`/api/prescriptions/${prescriptionId}/whatsapp`, { method: 'POST' })
-        if (res.ok) { const d = await res.json().catch(() => ({})); setShare({ state: 'sent', message: `Sent to ${d.to ?? appt?.patient.phone}` }) }
+        if (res.ok) { const d = await res.json().catch(() => ({})); setShare({ state: 'sent', message: `Sent to ${d.to ?? appt?.patient.phone}` }); toast('Sent on WhatsApp', { silent: true }) }
         else setShare({ state: 'failed', message: await readFailure(res, 'Could not send on WhatsApp.') })
       }
       await fetchAppt(true)
       setRxEditing(false) // saved: back to the read-only view
+      if (!alsoSend) toast('Prescription saved')
     } catch {
       setRxProblem(networkFailureText())
     } finally {
@@ -241,7 +249,7 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
     setShare({ state: 'sending' })
     try {
       const res = await fetch(`/api/prescriptions/${appt.prescription.id}/whatsapp`, { method: 'POST' })
-      if (res.ok) { const d = await res.json().catch(() => ({})); setShare({ state: 'sent', message: `Sent to ${d.to ?? appt.patient.phone}` }) }
+      if (res.ok) { const d = await res.json().catch(() => ({})); setShare({ state: 'sent', message: `Sent to ${d.to ?? appt.patient.phone}` }); toast('Sent on WhatsApp', { silent: true }) }
       else setShare({ state: 'failed', message: await readFailure(res, 'Could not send on WhatsApp.') })
     } catch {
       setShare({ state: 'failed', message: networkFailureText() })
@@ -259,7 +267,10 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
         mode: payMode,
         notes: payNotes,
       }, 'Could not save the payment.')
-      if (ok) fetchAppt(true)
+      if (ok) {
+        toast(appt.payment ? 'Payment updated' : 'Payment recorded')
+        fetchAppt(true)
+      }
     } finally {
       setSavingPay(false)
     }
@@ -267,9 +278,7 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-20">
-        <div className="spinner" />
-      </div>
+      <SkeletonForm className="max-w-3xl" />
     )
   }
 
@@ -290,25 +299,21 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
   return (
     <div className="space-y-5 animate-fade-in max-w-3xl">
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <button onClick={() => router.back()} className="btn btn-ghost p-2 -ml-2" aria-label="Back">
-            <ArrowLeft size={20} />
+      <DoctorPageHeader
+        title={<LangText>{appt.patient.name}</LangText>}
+        badge={<>
+          <PlanBadge plan={appt.patient.plan} />
+          <button type="button" onClick={() => setEditingPatient(true)} className="btn btn-ghost btn-sm !p-1.5" aria-label="Edit patient details" title="Edit patient details">
+            <Pencil size={16} aria-hidden="true" />
           </button>
-          <div className="min-w-0">
-            <h1 className="text-xl font-bold text-slate-800 [overflow-wrap:anywhere]">
-              <LangText>{appt.patient.name}</LangText>
-              <PlanBadge plan={appt.patient.plan} className="ml-2 align-middle" />
-              <button type="button" onClick={() => setEditingPatient(true)} className="btn btn-ghost p-1.5 ml-1 align-middle" aria-label="Edit patient details" title="Edit patient details">
-                <Pencil size={16} aria-hidden="true" />
-              </button>
-            </h1>
-            <p className="text-sm text-slate-500">{age} yrs{genderLabel(appt.patient.gender) ? ` · ${genderLabel(appt.patient.gender)}` : ''} · {formatDate(appt.startTime)}{durationLabel(appt.startTime, appt.endTime) && ` · ${durationLabel(appt.startTime, appt.endTime)}`}</p>
-            <ContactButtons phone={appt.patient.phone} name={appt.patient.name} className="mt-2" />
-            {appt.patient.whatsappUndeliverable && <WhatsAppWarningBadge variant="banner" className="mt-2.5" />}
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+        </>}
+        subtitle={<>{age} yrs{genderLabel(appt.patient.gender) ? ` · ${genderLabel(appt.patient.gender)}` : ''} · {formatDate(appt.startTime)}{durationLabel(appt.startTime, appt.endTime) && ` · ${durationLabel(appt.startTime, appt.endTime)}`}</>}
+        leading={
+          <button type="button" onClick={() => router.back()} className="btn btn-ghost !p-2 -ml-2" aria-label="Back">
+            <ArrowLeft size={20} aria-hidden="true" />
+          </button>
+        }
+        actions={<>
           {consultationLabel(appt) && <span className="badge badge-blue">{consultationLabel(appt)}</span>}
           <span className={`badge ${
             appt.status === 'BOOKED' ? 'badge-blue' :
@@ -320,12 +325,15 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
                 <Pencil size={14} aria-hidden="true" /> Edit
               </button>
               <button onClick={markCompleted} className="btn btn-success btn-sm">
-                <CheckCircle2 size={14} /> Done
+                <CheckCircle2 size={14} aria-hidden="true" /> Done
               </button>
             </>
           )}
-        </div>
-      </div>
+        </>}
+      >
+        <ContactButtons phone={appt.patient.phone} name={appt.patient.name} className="mt-2" />
+        {appt.patient.whatsappUndeliverable && <WhatsAppWarningBadge variant="banner" className="mt-2.5" />}
+      </DoctorPageHeader>
 
       {editingPatient && (
         <EditPatientDialog
@@ -348,7 +356,7 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
         whenText={formatDate(appt.startTime)}
         onClose={() => setEditing(false)}
         onReschedule={() => { setEditing(false); setRescheduling(true) }}
-        onCancelled={() => { setEditing(false); fetchAppt(true) }}
+        onCancelled={() => { setEditing(false); toast('Appointment cancelled'); fetchAppt(true) }}
       />
 
       {rescheduling && (
@@ -358,7 +366,7 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
           currentLabel={formatDate(appt.startTime)}
           patientName={appt.patient.name}
           onClose={() => setRescheduling(false)}
-          onMoved={() => { setRescheduling(false); fetchAppt(true) }}
+          onMoved={() => { setRescheduling(false); toast('Appointment moved'); fetchAppt(true) }}
         />
       )}
 
@@ -371,7 +379,7 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
       </div>
 
       {error && (
-        <div role="alert" className="rounded-lg px-4 py-3 text-sm bg-red-50 border border-red-200 text-red-700">{error}</div>
+        <Alert>{error}</Alert>
       )}
 
       {/* Tabs */}
@@ -382,11 +390,11 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
             onClick={() => setActiveTab(key)}
             className={`flex flex-1 sm:flex-none items-center justify-center gap-1.5 px-2 sm:px-3 py-2.5 text-sm font-medium border-b-2 transition-all -mb-px ${
               activeTab === key
-                ? 'border-blue-600 text-blue-600'
+                ? 'border-brand text-brand'
                 : 'border-transparent text-slate-500 hover:text-slate-700'
             }`}
           >
-            <Icon size={14} />
+            <Icon size={14} aria-hidden="true" className="hidden sm:block" />
             <span>{label}</span>
           </button>
         ))}
@@ -437,7 +445,7 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
           {appt.prescription && !rxEditing ? (
             // Saved: not editable by default. Preview it, send it again, or choose Edit on purpose.
             <div className="space-y-3">
-              <p className="flex items-center gap-2 text-sm font-medium text-green-700"><CheckCircle2 size={16} aria-hidden="true" /> {appt.prescription.handwritten ? 'Handwritten prescription saved' : 'Prescription saved'}</p>
+              <p className="flex items-center gap-2 text-sm font-medium" style={{ color: 'var(--color-success)' }}><CheckCircle2 size={16} aria-hidden="true" /> {appt.prescription.handwritten ? 'Handwritten prescription saved' : 'Prescription saved'}</p>
               {appt.prescription.handwritten && <p className="text-sm text-slate-600">The patient gets only the photo. What you typed stays with the clinic.</p>}
               {share.state === 'sent' && <Alert variant="success">{share.message}. The patient has the prescription on WhatsApp.</Alert>}
               {share.state === 'failed' && <Alert variant="error">{share.message} The prescription is saved. You can try again.</Alert>}
@@ -500,11 +508,11 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
           <h3 className="font-semibold text-slate-800">Record Payment</h3>
 
           {appt.payment && (
-            <div className="bg-green-50 border border-green-200 rounded-xl p-4">
-              <div className="flex items-center gap-2 text-green-700 font-semibold mb-2">
-                <CheckCircle2 size={16} /> Payment Recorded
+            <div className="rounded-xl p-4" style={{ background: 'rgba(28, 92, 70, 0.08)', border: '1px solid rgba(28, 92, 70, 0.28)', color: 'var(--color-success)' }}>
+              <div className="flex items-center gap-2 font-semibold mb-2">
+                <CheckCircle2 size={16} aria-hidden="true" /> Payment Recorded
               </div>
-              <div className="text-sm space-y-1 text-green-800">
+              <div className="text-sm space-y-1">
                 <p>Amount: <strong>₹{appt.payment.amount}</strong></p>
                 <p>Mode: <strong>{appt.payment.mode}</strong></p>
                 <p>Date: <strong>{format(parseISO(appt.payment.paidAt), 'dd MMM yyyy, hh:mm a')}</strong></p>
