@@ -4,12 +4,16 @@ import { render, screen, cleanup, waitFor, fireEvent } from '@testing-library/re
 import userEvent from '@testing-library/user-event'
 
 const nav = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }))
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: nav.replace, push: nav.push, back: vi.fn() }) }))
+vi.mock('next/navigation', async () => ({
+  useRouter: () => ({ replace: nav.replace, push: nav.push, back: vi.fn() }),
+  useSearchParams: (await import('./helpers/searchParams')).useSearchParams,
+}))
 
 import NewAppointmentPage from '@/app/doctor/(protected)/appointments/new/page'
 import CalendarPage from '@/app/doctor/(protected)/calendar/page'
 import RegisterClient from '@/components/patient/RegisterClient'
 import { getDraft } from '@/lib/patientDevice'
+import { resetAddress } from './helpers/searchParams'
 
 type Call = { url: string; init?: RequestInit }
 const CONFIG = { today: '2026-11-05', timezone: 'Asia/Kolkata', enableChiefComplaint: false }
@@ -37,7 +41,7 @@ function stubBooking(slotIdx = [0, 1, 2, 3]) {
 const posted = (calls: Call[]) => JSON.parse(calls.find(c => c.url === '/api/appointments' && c.init?.method === 'POST')!.init!.body as string)
 const field = (label: RegExp | string) => screen.getByLabelText(label) as HTMLInputElement
 
-beforeEach(() => { sessionStorage.clear() })
+beforeEach(() => { sessionStorage.clear(); resetAddress() })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 async function openNewPatientForm(user: ReturnType<typeof userEvent.setup>) {
@@ -246,6 +250,44 @@ describe('the calendar', () => {
       expect(urls.length).toBeGreaterThan(1)
       expect(new Date(new URL(urls[urls.length - 1], 'http://x').searchParams.get('to')!).getTime()).toBeLessThan(NOW.getTime())
     })
+  })
+
+  const pressed = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-pressed')
+  const wideScreen = () => vi.stubGlobal('matchMedia', () => ({ matches: false }))
+
+  it('comes back to the same view and date after opening a visit', async () => {
+    stubCalendar([]); wideScreen()
+    const user = userEvent.setup({ advanceTimers: () => {} })
+    const first = render(<CalendarPage />)
+    await user.click(screen.getByRole('button', { name: 'Day' }))
+    await user.click(screen.getByRole('button', { name: 'Next day' }))
+    await user.click(screen.getByRole('button', { name: 'Next day' }))
+    expect(screen.getByText('Saturday, 07 Nov 2026')).toBeTruthy()
+    first.unmount() // the visit opens; Back then loads the calendar again at the same address
+
+    render(<CalendarPage />)
+    expect(pressed('Day')).toBe('true')
+    expect(screen.getByText('Saturday, 07 Nov 2026')).toBeTruthy()
+  })
+
+  it('opens in the last view used, on today, when reached from the menu', async () => {
+    stubCalendar([]); wideScreen()
+    const user = userEvent.setup({ advanceTimers: () => {} })
+    const first = render(<CalendarPage />)
+    await user.click(screen.getByRole('button', { name: 'Day' }))
+    await user.click(screen.getByRole('button', { name: 'Next day' }))
+    first.unmount(); resetAddress()
+
+    render(<CalendarPage />)
+    await waitFor(() => expect(pressed('Day')).toBe('true'))
+    expect(screen.getByText('Thursday, 05 Nov 2026')).toBeTruthy()
+  })
+
+  it('falls back to today and the usual view when the address makes no sense', async () => {
+    stubCalendar([]); wideScreen(); resetAddress('?view=month&date=2026-13-45')
+    render(<CalendarPage />)
+    await screen.findByRole('button', { name: 'Previous 7 days' })
+    expect(screen.getByText('05 Nov – 11 Nov 2026')).toBeTruthy()
   })
 
   it('shows how long a visit is', async () => {
