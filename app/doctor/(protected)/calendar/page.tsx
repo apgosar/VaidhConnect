@@ -2,8 +2,9 @@
 
 import { isRemoteVisit } from '@/lib/rxSettings'
 import { useState, useEffect } from 'react'
-import { format, addDays, parseISO, isSameDay, startOfDay, endOfDay } from 'date-fns'
+import { format, addDays, parseISO, isSameDay, isValid, startOfDay, endOfDay } from 'date-fns'
 import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import { ChevronLeft, ChevronRight, Calendar, Plus, Video } from 'lucide-react'
 import { ageSex } from '@/lib/gender'
 import { ContactButtons } from '@/components/doctor/ContactButtons'
@@ -38,18 +39,48 @@ interface BlockedSlot {
   reason?: string | null
 }
 
+type CalendarView = 'day' | 'week'
+const VIEW_KEY = 'calendar.view'
+const asView = (v: string | null): CalendarView | null => (v === 'day' || v === 'week' ? v : null)
+const dayKey = (d: Date) => format(d, 'yyyy-MM-dd')
+/** The date in the address, or today when there is none (or it is not a real date). */
+const dateIn = (params: { get(name: string): string | null }) => {
+  const date = params.get('date')
+  return date && /^\d{4}-\d{2}-\d{2}$/.test(date) && isValid(parseISO(date)) ? date : dayKey(new Date())
+}
+
 export default function CalendarPage() {
-  const [startDate, setStartDate] = useState<Date>(() => startOfDay(new Date()))
+  // The view and date are part of the address, so Back from a visit returns to what was on screen.
+  const params = useSearchParams()
+  const startKey = dateIn(params)
+  const startDate = parseISO(startKey)
   const [appointments, setAppointments] = useState<Appointment[]>([])
   const [blockedSlots, setBlockedSlots] = useState<BlockedSlot[]>([])
   const [loading, setLoading] = useState(true)
-  // Unknown until the screen has been measured, so that a phone does not load a week it will not show.
-  const [chosenView, setView] = useState<'week' | 'day' | null>(null)
-  const view = chosenView ?? 'week'
-  // A 7-day grid does not fit a phone: start on one day there (the toggle still lets the doctor choose).
+  // With no view in the address: the last one used in this tab, else what fits the screen (a 7-day grid does not
+  // fit a phone). Unknown until the screen has been measured, so that a phone does not load a week it will not show.
+  const [usualView, setUsualView] = useState<CalendarView | null>(null)
   useEffect(() => {
-    setView(window.matchMedia('(max-width: 767px)').matches ? 'day' : 'week')
+    let last: CalendarView | null = null
+    try { last = asView(sessionStorage.getItem(VIEW_KEY)) } catch { /* private mode */ }
+    setUsualView(last ?? (window.matchMedia('(max-width: 767px)').matches ? 'day' : 'week'))
   }, [])
+  const chosenView = asView(params.get('view')) ?? usualView
+  const view = chosenView ?? 'week'
+
+  const show = (date: string, nextView: CalendarView) => {
+    const next = new URLSearchParams({ view: nextView })
+    // Today is left out, so a calendar left open overnight moves on to the new day.
+    if (date !== dayKey(new Date())) next.set('date', date)
+    window.history.replaceState(null, '', `?${next}`)
+  }
+  // Read from the address, not from this render: the arrows can be pressed faster than the page redraws.
+  const shownDate = () => dateIn(new URLSearchParams(window.location.search))
+  const chooseView = (v: CalendarView) => {
+    try { sessionStorage.setItem(VIEW_KEY, v) } catch { /* private mode */ }
+    setUsualView(v)
+    show(shownDate(), v)
+  }
 
   const dayCount = view === 'day' ? 1 : 7
   const days = Array.from({ length: dayCount }, (_, i) => addDays(startDate, i))
@@ -60,7 +91,8 @@ export default function CalendarPage() {
     if (!chosenView) return
     // The arrows can be pressed faster than the replies arrive: only the range on screen may fill the page.
     let current = true
-    const range = `from=${startDate.toISOString()}&to=${endOfDay(addDays(startDate, chosenView === 'day' ? 0 : 6)).toISOString()}`
+    const from = parseISO(startKey)
+    const range = `from=${from.toISOString()}&to=${endOfDay(addDays(from, chosenView === 'day' ? 0 : 6)).toISOString()}`
     const load = async () => {
       setLoading(true)
       try {
@@ -83,7 +115,7 @@ export default function CalendarPage() {
     load()
     loadBlocks()
     return () => { current = false }
-  }, [startDate, chosenView])
+  }, [startKey, chosenView])
 
   // Everything that happened or is booked, past included (only cancelled visits are left out)
   const activeAppointments = appointments.filter(a => a.status !== 'CANCELLED')
@@ -99,12 +131,10 @@ export default function CalendarPage() {
     return blockedSlots.filter(b => parseISO(b.startTime) < dayEnd && parseISO(b.endTime) > dayStart)
   }
 
-  const step = (direction: 1 | -1) => setStartDate(prev => addDays(prev, direction * dayCount))
+  const step = (direction: 1 | -1) => show(dayKey(addDays(parseISO(shownDate()), direction * dayCount)), view)
   const stepLabel = view === 'day' ? 'day' : '7 days'
 
-  const handleToday = () => {
-    setStartDate(startOfDay(new Date()))
-  }
+  const handleToday = () => show(dayKey(new Date()), view)
 
   const dayAppts = getApptsForDay(startDate)
   const dayBlocks = getBlocksForDay(startDate)
@@ -133,7 +163,7 @@ export default function CalendarPage() {
               <button
                 key={v}
                 type="button"
-                onClick={() => setView(v)}
+                onClick={() => chooseView(v)}
                 aria-pressed={view === v}
                 className="px-3 py-1.5 text-sm font-medium transition-colors"
                 style={{ background: view === v ? 'var(--color-forest)' : 'transparent', color: view === v ? 'white' : 'var(--color-sage)' }}

@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { render, screen, cleanup, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { format } from 'date-fns'
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }))
+vi.mock('next/navigation', async () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), useSearchParams: (await import('./helpers/searchParams')).useSearchParams }))
 
 import NewAppointmentPage from '@/app/doctor/(protected)/appointments/new/page'
 import CalendarPage from '@/app/doctor/(protected)/calendar/page'
+import { resetAddress } from './helpers/searchParams'
 import PatientsClient from '@/app/doctor/(protected)/patients/PatientsClient'
 import { EditPatientDialog } from '@/components/doctor/EditPatientDialog'
 import { PatientPlansSection } from '@/components/doctor/settings/PatientPlansSection'
@@ -40,6 +41,7 @@ function stub({ plans = [HHP], known = person('p9', 'Kiran Shah', null) }: { pla
   return calls
 }
 const body = (calls: Call[], url: string) => JSON.parse(calls.find(c => c.url === url && c.init?.method)!.init!.body as string)
+beforeEach(() => { sessionStorage.clear(); resetAddress() })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 describe('New Appointment', () => {
