@@ -64,7 +64,7 @@ describe('the dashboard', () => {
     expect(screen.getByRole('link', { name: 'Completed: 1' })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Next 7 days: 1' })).toBeTruthy()
   })
-  it('shows the type of every visit, with its symbol before the name', async () => {
+  it('shows the type of every visit as a symbol before the name, without words', async () => {
     h.visits = [
       { ...h.visits[0], visitType: 'TELECONSULTATION' },
       { ...h.visits[2], consultationType: 'Home visit' },
@@ -73,8 +73,9 @@ describe('the dashboard', () => {
     const { container } = await page()
     const rows = [...container.querySelectorAll('.timeline-row p.min-w-0')]
     expect(rows.map(r => r.querySelector('[role="img"]')!.getAttribute('aria-label'))).toEqual(['Phone / video', 'Home visit'])
-    expect(screen.getByRole('region', { name: /Next patient, 1:00 PM · 15 min · Home visit/ })).toBeTruthy()
-    expect(within(container.querySelector('#upcoming') as HTMLElement).getByText(/At clinic/)).toBeTruthy()
+    expect(within(screen.getByRole('region', { name: /Next patient/ })).getByRole('img', { name: 'Home visit' })).toBeTruthy()
+    expect(within(container.querySelector('#upcoming') as HTMLElement).getByRole('img', { name: 'At clinic' })).toBeTruthy()
+    expect(container.textContent).not.toMatch(/At clinic|Home visit|Phone \/ video/)
   })
   it('offers the front desk the payment instead', async () => {
     h.role = 'STAFF'
