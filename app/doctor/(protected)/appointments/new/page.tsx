@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { CheckCircle2, Clock, Minus, Plus } from 'lucide-react'
-import { addDaysYmd, describeYmd, formatSlotLabelInTz } from '@/lib/time'
+import { CheckCircle2, Clock, Minus, Moon, Plus } from 'lucide-react'
+import { addDaysYmd, describeYmd, formatSlotLabelInTz, zonedToUtc } from '@/lib/time'
 import { MAX_SLOTS_PER_VISIT } from '@/lib/slots'
 import { ageDobAsDob } from '@/components/ui/AgeDobFields'
 import { PatientEntryFields, usePatientEntry } from '@/components/doctor/PatientEntry'
@@ -23,7 +23,11 @@ export default function NewAppointmentPage() {
   const [date, setDate] = useState('')
   const [slots, setSlots] = useState<Slot[]>([])
   const [loadingSlots, setLoadingSlots] = useState(false)
-  const [slot, setSlot] = useState<Slot | null>(null)
+  const [openSlot, setOpenSlot] = useState<Slot | null>(null)
+  // Staff can also book outside the clinic's hours: any time they type, one slot long to begin with.
+  const [afterHours, setAfterHours] = useState(false)
+  const [time, setTime] = useState('')
+  const [slotMins, setSlotMins] = useState(0)
   // How many slots long the visit is. One is the usual; staff can lengthen it a slot at a time.
   const [count, setCount] = useState(1)
   const [complaint, setComplaint] = useState('')
@@ -43,10 +47,10 @@ export default function NewAppointmentPage() {
   }, [])
 
   const loadSlots = (d: string) => {
-    setLoadingSlots(true); setSlot(null); setCount(1)
+    setLoadingSlots(true); setOpenSlot(null); setCount(1)
     return fetch(`/api/appointments?mode=slots&date=${d}`)
       .then(r => r.json())
-      .then(r => setSlots(r.slots ?? []))
+      .then(r => { setSlots(r.slots ?? []); setSlotMins(r.slotDurationMins ?? 0) })
       .finally(() => setLoadingSlots(false))
   }
 
@@ -54,14 +58,21 @@ export default function NewAppointmentPage() {
 
   const dates = config ? Array.from({ length: 14 }, (_, i) => addDaysYmd(config.today, i)) : []
 
+  let slot = openSlot
+  if (afterHours) {
+    const start = time && slotMins > 0 ? zonedToUtc(date, time, config!.timezone) : null
+    slot = start && { start: start.toISOString(), end: new Date(start.getTime() + slotMins * 60_000).toISOString(), label: formatSlotLabelInTz(start, config!.timezone) }
+  }
+
   // Longer visits: each extra slot must be open straight after the chosen one, so the length stops where the free time stops.
   const slotMs = slot ? new Date(slot.end).getTime() - new Date(slot.start).getTime() : 0
   const openAt = new Set(slots.map(s => s.start))
-  let maxCount = 1
+  let maxCount = afterHours ? MAX_SLOTS_PER_VISIT : 1
   if (slot) while (maxCount < MAX_SLOTS_PER_VISIT && openAt.has(new Date(new Date(slot.start).getTime() + maxCount * slotMs).toISOString())) maxCount++
   const visitEnd = slot ? new Date(new Date(slot.start).getTime() + count * slotMs) : null
   const minutes = (count * slotMs) / 60_000
-  const pickSlot = (s: Slot) => { setSlot(s); setCount(1) }
+  const pickSlot = (s: Slot) => { setOpenSlot(s); setCount(1) }
+  const switchHours = () => { setAfterHours(v => !v); setTime(''); setOpenSlot(null); setCount(1); setError('') }
 
   const canBook = !!slot && !entry.problem
 
@@ -69,7 +80,7 @@ export default function NewAppointmentPage() {
     if (!slot) return
     setSaving(true); setError('')
     const body: Record<string, unknown> = {
-      startTime: slot.start, endTime: visitEnd!.toISOString(), chiefComplaint: complaint || undefined, consultationType: chosenType || undefined,
+      startTime: slot.start, endTime: visitEnd!.toISOString(), chiefComplaint: complaint || undefined, consultationType: chosenType || undefined, afterHours: afterHours || undefined,
       // Sent only when it was set or changed here; the server keeps it on the patient for next time.
       ...(entry.planId !== (entry.chosen?.plan?.id ?? '') ? { planId: entry.planId || null } : {}),
       ...(entry.chosen
@@ -81,14 +92,14 @@ export default function NewAppointmentPage() {
     setSaving(false)
     if (!res.ok) {
       setError(data.error ?? 'Could not book this appointment')
-      if (res.status === 409) loadSlots(date) // someone took it — show what is still open
+      if (res.status === 409 && !afterHours) loadSlots(date) // someone took it — show what is still open
       return
     }
     setBooked({ label: `${describeYmd(date).weekdayLong}, ${describeYmd(date).day} ${describeYmd(date).monthShort} at ${slot.label}`, name: entry.chosen?.name ?? entry.name.trim(), minutes })
   }
 
   const reset = () => {
-    setBooked(null); entry.reset(); setCount(1); setComplaint(''); setChosenType(''); setSlot(null); setError('')
+    setBooked(null); entry.reset(); setCount(1); setComplaint(''); setChosenType(''); setOpenSlot(null); setAfterHours(false); setTime(''); setError('')
     if (config) setDate(config.today)
   }
 
@@ -136,7 +147,13 @@ export default function NewAppointmentPage() {
             )
           })}
         </div>
-        {loadingSlots ? <LoadingBlock className="py-6" label="Loading times" />
+        {afterHours ? (
+          <div className="form-group">
+            <label htmlFor="appt-time" className="form-label">Time</label>
+            <input id="appt-time" type="time" className="form-input" style={{ maxWidth: '12rem' }} value={time} onChange={e => { setTime(e.target.value); setCount(1) }} aria-describedby="appt-time-hint" />
+            <p id="appt-time-hint" className="text-xs mt-1" style={{ color: 'var(--color-sage)' }}>Any time outside clinic hours, including breaks and closed days. Blocked time and times already booked cannot be used.</p>
+          </div>
+        ) : loadingSlots ? <LoadingBlock className="py-6" label="Loading times" />
           : slots.length === 0 ? <p className="text-sm flex items-center gap-2" style={{ color: 'var(--color-sage)' }}><Clock size={15} /> No open slots on this day.</p>
           : (
             <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
@@ -148,6 +165,10 @@ export default function NewAppointmentPage() {
               ))}
             </div>
           )}
+
+        <button type="button" className="btn btn-outline btn-sm" onClick={switchHours}>
+          {afterHours ? <><Clock size={14} aria-hidden="true" /> Back to clinic hours</> : <><Moon size={14} aria-hidden="true" /> Book after hours</>}
+        </button>
 
         {slot && visitEnd && (
           <div className="rounded-lg p-3 flex flex-wrap items-center justify-between gap-3" style={{ background: 'var(--color-primary-bg)' }} role="group" aria-label="Appointment length">

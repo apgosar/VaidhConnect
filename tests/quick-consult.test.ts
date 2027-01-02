@@ -6,6 +6,7 @@ vi.mock('@/lib/db/tenant', () => ({ tenantDb: () => h.db }))
 vi.mock('@/lib/tenant/resolve', () => ({ getTenant: async () => ({ clinicId: 'c1', storage: 'scoped', timezone: 'Asia/Kolkata' }) }))
 vi.mock('@/lib/auth/session', () => ({ getSession: async () => h.session }))
 vi.mock('@/lib/audit', () => ({ audit: vi.fn(async () => {}) }))
+vi.mock('@/lib/storage', () => ({}))
 
 import { createQuickConsult, dobFromAge, QuickConsultError } from '@/lib/modules/quickConsult'
 import { PrescriptionError } from '@/lib/modules/prescriptions'

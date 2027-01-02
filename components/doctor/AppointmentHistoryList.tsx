@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Calendar, FileText, CreditCard, ChevronRight, ExternalLink, PenLine, Video } from 'lucide-react'
+import { Calendar, Copy, FileText, CreditCard, ChevronRight, ExternalLink, PenLine, Video } from 'lucide-react'
 import { consultationLabel, isRemoteVisit } from '@/lib/rxSettings'
 import type { RxSummaryLine } from '@/lib/rxSummary'
 import { formatDate, durationLabel } from '@/lib/slots'
@@ -34,12 +34,18 @@ interface AppointmentHistoryListProps {
   appointments: HistoryAppointment[]
   canPrescribe?: boolean
   emptyMessage?: string
+  /** Offers "Copy Rx" on visits whose prescription was typed: starts today's prescription from that one. */
+  onCopyRx?: (appointment: HistoryAppointment) => void
+  /** The visit being copied right now. */
+  copyingId?: string | null
 }
 
 export default function AppointmentHistoryList({
   appointments,
   canPrescribe = true,
   emptyMessage = 'No past appointments yet',
+  onCopyRx,
+  copyingId = null,
 }: AppointmentHistoryListProps) {
   if (appointments.length === 0) {
     return (
@@ -165,24 +171,43 @@ export default function AppointmentHistoryList({
                 </div>
               </Link>
 
-              {/* Right actions: single-click View Rx PDF in new tab + arrow */}
+              {/* Right actions: single-click View Rx PDF in new tab, Copy Rx + arrow */}
               <div className="flex items-center gap-2 shrink-0">
                 {canPrescribe && appt.prescription && (
-                  <a
-                    href={`/api/prescriptions/${appt.prescription.id}/pdf?inline=1`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn btn-outline btn-sm text-xs flex items-center gap-1.5 whitespace-nowrap"
-                    title="Open Prescription PDF in a new tab"
-                    style={{
-                      borderColor: 'var(--color-forest)',
-                      color: 'var(--color-forest)',
-                    }}
-                  >
-                    <FileText size={13} aria-hidden="true" />
-                    <span>View Rx</span>
-                    <ExternalLink size={11} aria-hidden="true" />
-                  </a>
+                  <div className="flex flex-col gap-2">
+                    <a
+                      href={`/api/prescriptions/${appt.prescription.id}/pdf?inline=1`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-outline btn-sm text-xs flex items-center gap-1.5 whitespace-nowrap"
+                      title="Open Prescription PDF in a new tab"
+                      style={{
+                        borderColor: 'var(--color-forest)',
+                        color: 'var(--color-forest)',
+                      }}
+                    >
+                      <FileText size={13} aria-hidden="true" />
+                      <span>View Rx</span>
+                      <ExternalLink size={11} aria-hidden="true" />
+                    </a>
+                    {onCopyRx && (!!appt.prescription.diagnosis || !!appt.prescription.details?.length) && (
+                      <button
+                        type="button"
+                        onClick={() => onCopyRx(appt)}
+                        disabled={copyingId !== null}
+                        className="btn btn-outline btn-sm text-xs flex items-center gap-1.5 whitespace-nowrap"
+                        title="Use this prescription again in the current visit"
+                        aria-label={`Copy Rx from ${appt.startTime ? formatDate(appt.startTime) : 'this visit'}`}
+                        style={{
+                          borderColor: 'var(--color-forest)',
+                          color: 'var(--color-forest)',
+                        }}
+                      >
+                        <Copy size={13} aria-hidden="true" />
+                        <span>{copyingId === appt.id ? 'Copying...' : 'Copy Rx'}</span>
+                      </button>
+                    )}
+                  </div>
                 )}
                 <Link
                   href={`/doctor/appointments/${appt.id}`}

@@ -15,6 +15,7 @@ vi.mock('@/lib/tenant/resolve', () => ({ getTenant: async () => ({ clinicId: 'c1
 vi.mock('@/lib/auth/session', () => ({ getSession: async () => h.session }))
 vi.mock('@/lib/auth/patientPin', () => ({ getPatientSession: async () => h.patient }))
 vi.mock('@/lib/audit', () => ({ audit: vi.fn(async () => {}) }))
+vi.mock('@/lib/tenant/list', () => ({ clinicBookingUrl: async () => null }))
 vi.mock('@/lib/storage', () => ({
   tenantPath: (_t: unknown, p: string) => `clinics/c1/${p}`,
   uploadFile: vi.fn(async (b: Buffer, path: string) => { h.files.set(path, b); return path }),
@@ -24,6 +25,8 @@ vi.mock('@/lib/storage', () => ({
 }))
 
 import { POST as savePost } from '@/app/api/prescriptions/route'
+import { POST as quickPost } from '@/app/api/doctor/quick-prescription/route'
+import { processFollowUps } from '@/lib/modules/followUp'
 import { POST as share } from '@/app/api/prescriptions/[id]/whatsapp/route'
 import { GET as clinicPdf } from '@/app/api/prescriptions/[id]/pdf/route'
 import { GET as patientPdf } from '@/app/api/patient/prescriptions/[appointmentId]/pdf/route'
@@ -174,5 +177,59 @@ describe('the patient\'s history', () => {
     const [v] = await visits()
     expect(v.prescription.details).toEqual([])
     expect(JSON.stringify(v)).not.toMatch(/SECRETHISTORY|SECRETNOTES|Paracetamol/)
+  })
+})
+
+describe('the follow-up date on a handwritten prescription', () => {
+  it('reminds the patient the day before, like a typed one', async () => {
+    await addScan(tenant, 'a1', 'u1', await photo())
+    await save({ medicines: [], followUpDate: '2026-11-20' })
+    const remind = vi.fn(async (_phone: string, _v: { dateText: string }) => true)
+    const deps = { bookingUrl: async () => 'https://shah.example.in', send: remind as any }
+    const doctor = { name: 'Mehta', clinicName: 'Shah Clinic', phone: '+919900000000' }
+    const at10 = (day: string) => new Date(`${day}T04:30:00Z`)
+    expect(await processFollowUps(tenant, doctor, at10('2026-11-18'), deps)).toBe(0)
+    expect(await processFollowUps(tenant, doctor, at10('2026-11-19'), deps)).toBe(1)
+    expect(remind).toHaveBeenCalledWith('+919800000001', expect.objectContaining({ patientName: 'Asha Rao', dateText: '20 Nov 2026' }))
+    expect(await processFollowUps(tenant, doctor, at10('2026-11-20'), deps)).toBe(0)
+  })
+})
+
+describe('a handwritten prescription from Quick prescription', () => {
+  const quick = (body: object, photos: { data: Buffer }[]) => {
+    const fd = new FormData()
+    fd.append('data', JSON.stringify(body))
+    for (const p of photos) fd.append('photo', new File([new Uint8Array(p.data)], 'rx.jpg', { type: 'image/jpeg' }))
+    return quickPost(new Request('http://x', { method: 'POST', body: fd }))
+  }
+  const visits = async () => (await h.db.col('appointments').get()).docs.map((d: any) => ({ id: d.id, ...d.data() })).filter((a: any) => a.id !== 'a1')
+
+  it('needs only the photos, and the patient gets a PDF of them', async () => {
+    const res = await quick({ patientId: 'p1', medicines: [] }, [await photo(), await photo(900, 600)])
+    expect(res.status).toBe(201)
+    const { prescriptionId } = await res.json()
+    const [visit] = await visits()
+    expect(visit).toMatchObject({ patientId: 'p1', status: 'COMPLETED', visitType: 'TELECONSULTATION' })
+    expect(visit.rxScans).toHaveLength(2)
+    expect((await h.db.col('prescriptions').doc(prescriptionId).get()).data().handwritten).toBe(true)
+    expect((await send(prescriptionId)).status).toBe(200)
+    expect(JSON.parse(sentForms()[0].template).id).toBe('tpl-handwritten')
+    expect(read(sharedPdf()!).landscape).toEqual([false, true])
+  })
+
+  it('leaves no visit, patient or photo behind when one of the photos is not a photo', async () => {
+    const res = await quick({ patient: { name: 'Meera Joshi', phone: '+919811100000', ageYears: 30 }, medicines: [] }, [await photo(), { data: Buffer.from('not a photo at all') }])
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toMatch(/Only photos/)
+    expect(await visits()).toEqual([])
+    expect((await h.db.col('patients').get()).docs).toHaveLength(1)
+    expect(h.files.size).toBe(0)
+  })
+
+  it('refuses too many photos, and still needs something when there are none', async () => {
+    const one = await photo()
+    expect((await quick({ patientId: 'p1', medicines: [] }, Array(11).fill(one))).status).toBe(400)
+    expect((await quick({ patientId: 'p1', medicines: [] }, [])).status).toBe(400)
+    expect(await visits()).toEqual([])
   })
 })

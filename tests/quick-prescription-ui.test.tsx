@@ -443,3 +443,49 @@ describe('gender', () => {
     expect(JSON.parse(saves(calls)[0].init!.body as string).gender).toBeUndefined()
   })
 })
+
+describe('a handwritten prescription', () => {
+  const addPhoto = (name = 'rx.jpg') => fireEvent.change(field('Choose prescription photos from the gallery'), { target: { files: [new File([new Uint8Array([0xff, 0xd8, 0xff])], name, { type: 'image/jpeg' })] } })
+  beforeEach(() => {
+    let n = 0
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:photo-${++n}`)
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+  })
+  afterEach(() => vi.restoreAllMocks())
+  async function fillPatient(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(field(/Mobile number/), '9811100000')
+    await user.type(field(/^Name/), 'Meera Joshi')
+    await user.type(field(/^Age/), '36')
+    await user.click(screen.getByLabelText('Female'))
+  }
+
+  it('can be saved and sent with only the photo', async () => {
+    const calls = stubServer(); const user = userEvent.setup()
+    render(<QuickPrescriptionPage />)
+    await fillPatient(user)
+    addPhoto()
+    expect(await screen.findByText(/patient gets only the photo/)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: /Save & share on WhatsApp/ }))
+    expect(await screen.findByText(/has the photo of your handwritten prescription on WhatsApp/)).toBeTruthy()
+    const body = saves(calls)[0].init!.body as FormData
+    expect(body.getAll('photo')).toHaveLength(1)
+    expect(JSON.parse(body.get('data') as string).patient).toMatchObject({ name: 'Meera Joshi', phone: '+919811100000' })
+    expect(shares(calls)).toHaveLength(1)
+  })
+
+  it('goes back to an ordinary typed prescription when the photo is removed', async () => {
+    const calls = stubServer(); const user = userEvent.setup()
+    render(<QuickPrescriptionPage />)
+    await fillPatient(user)
+    addPhoto()
+    await user.click(await screen.findByRole('button', { name: 'Remove photo 1' }))
+    expect(screen.queryByText(/patient gets only the photo/)).toBeNull()
+    await user.click(screen.getByRole('button', { name: /Save only/ }))
+    expect(await screen.findByText(/or a photo of the prescription/)).toBeTruthy()
+    expect(saves(calls)).toHaveLength(0)
+    await user.type(medicineName(), 'Paracetamol')
+    await user.click(screen.getByRole('button', { name: /Save only/ }))
+    await screen.findByText(/Prescription saved/)
+    expect(typeof saves(calls)[0].init!.body).toBe('string')
+  })
+})

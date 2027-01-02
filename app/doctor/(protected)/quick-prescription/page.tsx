@@ -7,6 +7,7 @@ import { ageDobPayload } from '@/components/ui/AgeDobFields'
 import { PatientEntryFields, usePatientEntry, type KnownPatient } from '@/components/doctor/PatientEntry'
 import { emptyRx, rxHasContent, rxToPayload, type RxContent } from '@/lib/rxContent'
 import { PrescriptionFields } from '@/components/doctor/PrescriptionFields'
+import { HandwrittenRxDraft, type DraftPhoto } from '@/components/doctor/HandwrittenRx'
 import { SaveShareBar, type ShareState } from '@/components/doctor/SaveShareBar'
 import { DoctorPageHeader } from '@/components/doctor/DoctorPageHeader'
 import { toast } from '@/components/ui/Toaster'
@@ -16,7 +17,7 @@ import { WhatsAppIcon } from '@/components/ui/WhatsAppIcon'
 import { readFailure, networkFailureText } from '@/lib/clientErrors'
 
 type Share = ShareState
-interface Saved { appointmentId: string; prescriptionId: string; patientName: string; phone: string }
+interface Saved { appointmentId: string; prescriptionId: string; patientName: string; phone: string; handwritten: boolean }
 
 const digits = (s: string) => s.replace(/D/g, '')
 
@@ -27,6 +28,9 @@ export default function QuickPrescriptionPage() {
   const choose = entry.choose
 
   const [rx, setRx] = useState<RxContent>(emptyRx)
+  // Photos of a handwritten prescription. With any, the patient gets only the photos.
+  const [photos, setPhotos] = useState<DraftPhoto[]>([])
+  const [addingPhotos, setAddingPhotos] = useState(false)
 
   const [busy, setBusy] = useState<'save' | 'send' | null>(null)
   const [error, setError] = useState('')
@@ -51,7 +55,7 @@ export default function QuickPrescriptionPage() {
 
   const problem =
     entry.problem
-    || (!rxHasContent(rx) ? 'Add a medicine, some advice or a diagnosis.' : '')
+    || (!rxHasContent(rx) && photos.length === 0 ? 'Add a medicine, some advice, a diagnosis or a photo of the prescription.' : '')
 
   const send = async (prescriptionId: string) => {
     setShare({ state: 'sending' })
@@ -68,18 +72,24 @@ export default function QuickPrescriptionPage() {
     if (problem) { setError(problem); return }
     setError(''); setBusy(alsoSend ? 'send' : 'save'); setShare({ state: 'idle' })
     try {
-      const res = await fetch('/api/doctor/quick-prescription', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...(chosen ? { patientId: chosen.id, ...(gender && !genderLocked ? { gender } : {}) } : {
-            patient: { name: name.trim(), phone, ...ageDobPayload(ageDob), gender },
-          }),
-          ...rxToPayload(rx),
+      const json = JSON.stringify({
+        ...(chosen ? { patientId: chosen.id, ...(gender && !genderLocked ? { gender } : {}) } : {
+          patient: { name: name.trim(), phone, ...ageDobPayload(ageDob), gender },
         }),
+        ...rxToPayload(rx),
       })
+      let form: FormData | null = null
+      if (photos.length > 0) {
+        form = new FormData()
+        form.append('data', json)
+        for (const p of photos) form.append('photo', p.file)
+      }
+      const res = await fetch('/api/doctor/quick-prescription', form
+        ? { method: 'POST', body: form }
+        : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: json })
       if (!res.ok) { setError(await readFailure(res, 'Could not save the prescription.')); return }
       const data = await res.json()
-      const result: Saved = { appointmentId: data.appointmentId, prescriptionId: data.prescriptionId, patientName: chosen?.name ?? name.trim(), phone: chosen?.phone ?? phone }
+      const result: Saved = { appointmentId: data.appointmentId, prescriptionId: data.prescriptionId, patientName: chosen?.name ?? name.trim(), phone: chosen?.phone ?? phone, handwritten: photos.length > 0 }
       setSaved(result)
       toast('Prescription saved', { silent: true }) // the page below says it too
       if (alsoSend) await send(result.prescriptionId)
@@ -93,6 +103,8 @@ export default function QuickPrescriptionPage() {
   const startAnother = () => {
     entry.reset()
     setRx(emptyRx())
+    for (const p of photos) URL.revokeObjectURL(p.url)
+    setPhotos([])
     setSaved(null); setShare({ state: 'idle' }); setError('')
   }
 
@@ -104,7 +116,7 @@ export default function QuickPrescriptionPage() {
         <div className="card p-5 space-y-4">
           <p className="flex items-center gap-2 font-semibold text-slate-800"><CheckCircle2 size={20} style={{ color: 'var(--color-success)' }} aria-hidden="true" /> Prescription saved for {saved.patientName}</p>
           {share.state === 'sending' && <Alert variant="info">Sending to {saved.phone} on WhatsApp…</Alert>}
-          {share.state === 'sent' && <Alert variant="success">{share.message}. {saved.patientName} has the prescription on WhatsApp, on your clinic letterhead.</Alert>}
+          {share.state === 'sent' && <Alert variant="success">{share.message}. {saved.patientName} has the {saved.handwritten ? 'photo of your handwritten prescription on WhatsApp, as a PDF' : 'prescription on WhatsApp, on your clinic letterhead'}.</Alert>}
           {share.state === 'failed' && <Alert variant="error">{share.message} The prescription is saved. You can try again.</Alert>}
           <div className="flex flex-wrap gap-2">
             {share.state !== 'sent' && (
@@ -135,11 +147,16 @@ export default function QuickPrescriptionPage() {
 
       <section className="card p-5 space-y-5" aria-labelledby="qp-rx">
         <h2 id="qp-rx" className="font-semibold text-slate-800">Prescription</h2>
-        <PrescriptionFields remote value={rx} onChange={patch => setRx(prev => ({ ...prev, ...patch }))} baseDate={today} />
+        <HandwrittenRxDraft photos={photos} onChange={setPhotos} onBusy={setAddingPhotos} />
+        {photos.length > 0 && (
+          <Alert variant="info">The patient gets only the photo. Anything you type below is for your own reference and shows in the patient&apos;s history.</Alert>
+        )}
+        <PrescriptionFields remote value={rx} onChange={patch => setRx(prev => ({ ...prev, ...patch }))} baseDate={today} photoOnly={photos.length > 0} />
       </section>
 
       <SaveShareBar
         busy={busy}
+        waiting={addingPhotos}
         canShare={phoneOk}
         sendTo={phone}
         problem={error}

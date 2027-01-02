@@ -11,6 +11,8 @@ import { apiError } from '@/lib/errors'
 import { prescriptionContentShape } from '@/lib/modules/prescriptionSchema'
 import { createQuickConsult, QuickConsultError, type QuickConsultInput } from '@/lib/modules/quickConsult'
 import { PrescriptionError } from '@/lib/modules/prescriptions'
+import { ScanError } from '@/lib/modules/rxScans'
+import { MAX_SCANS_PER_VISIT } from '@/lib/constants'
 import { GENDERS } from '@/lib/gender'
 
 const text = (max: number) => z.string().trim().max(max)
@@ -31,6 +33,7 @@ const CONSULTS_PER_HOUR = 60
 
 // POST /api/doctor/quick-prescription — a consultation held by phone or video: add the patient if new, record
 // the visit and save the prescription. Sending it on WhatsApp is the existing /api/prescriptions/[id]/whatsapp.
+// JSON, or multipart when there are photos of a handwritten prescription: the same JSON as `data`, plus `photo` files.
 export async function POST(request: Request) {
   try {
     const tenant = await getTenant()
@@ -43,7 +46,10 @@ export async function POST(request: Request) {
     if (denied) return denied
     if (!(await rateLimit(tenantDb(tenant), `quick-rx:${session.uid}`, CONSULTS_PER_HOUR, 3600))) return apiError('RATE_LIMITED')
 
-    const parsed = await parseBody(request, bodySchema)
+    const form = request.headers.get('content-type')?.startsWith('multipart/form-data') ? await request.formData().catch(() => null) : null
+    const files = (form?.getAll('photo') ?? []).filter((f): f is File => typeof f !== 'string')
+    if (files.length > MAX_SCANS_PER_VISIT) return Response.json({ error: `A visit can have up to ${MAX_SCANS_PER_VISIT} photos.` }, { status: 400 })
+    const parsed = await parseBody(form ? new Request(request.url, { method: 'POST', body: String(form.get('data') ?? '') }) : request, bodySchema)
     if ('error' in parsed) return parsed.error
     const d = parsed.data
     if (d.patient && d.patient.ageYears === undefined && !d.patient.dob) {
@@ -52,13 +58,14 @@ export async function POST(request: Request) {
 
     let result
     try {
-      result = await createQuickConsult(tenant, session.uid, d as QuickConsultInput)
+      const photos = await Promise.all(files.map(async f => ({ size: f.size, data: Buffer.from(await f.arrayBuffer()) })))
+      result = await createQuickConsult(tenant, session.uid, { ...d, photos } as QuickConsultInput)
     } catch (e) {
-      if (e instanceof QuickConsultError || e instanceof PrescriptionError) return Response.json({ error: e.message }, { status: e.status })
+      if (e instanceof QuickConsultError || e instanceof PrescriptionError || e instanceof ScanError) return Response.json({ error: e.message }, { status: e.status })
       throw e
     }
 
-    await audit(tenant, session, 'consult.quick', `appointments/${result.appointmentId}`, { patientCreated: result.patientCreated })
+    await audit(tenant, session, 'consult.quick', `appointments/${result.appointmentId}`, { patientCreated: result.patientCreated, ...(files.length ? { photos: files.length } : {}) })
     return Response.json(result, { status: 201 })
   } catch (error) {
     console.error('[quick-prescription]', error)

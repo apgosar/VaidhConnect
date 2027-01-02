@@ -1,11 +1,11 @@
 import sharp from 'sharp'
 import { randomUUID } from 'node:crypto'
 import { tenantDb } from '@/lib/db/tenant'
+import { MAX_SCANS_PER_VISIT } from '@/lib/constants'
 import { deleteFile, downloadFile, getSignedDownloadUrl, tenantPath, uploadFile } from '@/lib/storage'
 import type { Tenant } from '@/lib/tenant/types'
 import type { ScanPage } from '@/lib/pdf/scanDocument'
 
-export const MAX_SCANS_PER_VISIT = 10
 export const MAX_SCAN_BYTES = 12 * 1024 * 1024
 
 export class ScanError extends Error {

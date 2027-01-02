@@ -91,3 +91,6 @@ export const FREQUENCY_CHOICES = ['1-0-0', '0-1-0', '0-0-1', '1-0-1', '1-1-1', '
 export const DOSAGE_CHOICES = ['½ tab', '1 tab', '5 mL', '10 mL', '20 mL'] as const
 export const DURATION_CHOICES = ['3 days', '5 days', '7 days', '10 days', '14 days', '1 month'] as const
 export const DEFAULT_TAPER_STEP_DAYS = 5
+
+/** Photos of a handwritten prescription one visit can hold. */
+export const MAX_SCANS_PER_VISIT = 10

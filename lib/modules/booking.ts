@@ -4,8 +4,8 @@ import type { WeeklyTimings } from '../constants'
 import { dayBoundsInTz, ymdInTz } from '../time'
 import { rateLimit } from '../ratelimit'
 import type { BookingInput, PatientDetails } from '../validation'
-import { getDayAvailability } from './availability'
-import { isOpenRun } from '../slots'
+import { getDayAvailability, isBlocked } from './availability'
+import { isOpenRun, MAX_SLOTS_PER_VISIT } from '../slots'
 import { clinicPhones } from '../clinicPhones'
 import { patientPlansOf, planOf } from '../patientPlans'
 import { bookingVisitType, rxSettingsOrDefault } from '../rxSettings'
@@ -77,11 +77,25 @@ async function resolvePatient(db: TenantDb, details: PatientDetails, actor: Acto
   return { id: ref.id, data }
 }
 
+/**
+ * Staff booking outside the clinic's hours (evenings, lunch, a closed day). The time need not be an open slot, but it
+ * must still be ahead, a whole number of slots long, within one day, and clear of what the doctor has blocked.
+ * Overlapping another visit is refused where the slot is reserved, as for any booking.
+ */
+async function checkAfterHours(tenant: Tenant, db: TenantDb, doctor: any, start: Date, end: Date, now = new Date()) {
+  const slots = (end.getTime() - start.getTime()) / (doctor.slotDurationMins * 60_000)
+  if (!Number.isInteger(slots) || slots < 1 || slots > MAX_SLOTS_PER_VISIT) throw new BookingError(400, 'Choose a valid length for the visit')
+  // The current minute still counts: a patient who is at the clinic now.
+  if (start.getTime() < Math.floor(now.getTime() / 60_000) * 60_000) throw new BookingError(400, 'That time has already passed. Choose a later one.')
+  if (end.getTime() - 1 > dayBoundsInTz(start, tenant.timezone).end.getTime()) throw new BookingError(400, 'The visit must end by midnight')
+  if (await isBlocked(db, doctor.id, start, end)) throw new BookingError(409, 'The doctor is marked unavailable at that time. Remove the block first, or choose another time.')
+}
+
 export async function bookAppointment(tenant: Tenant, input: BookingInput, actor: Actor) {
   // Picking an existing patient by id is a staff-only power. Reject it before
   // anything else so a public caller can never reach record lookups.
-  // The same goes for marking someone as a plan patient and for choosing the visit type.
-  if ((input.patientId || input.planId !== undefined || input.consultationType !== undefined) && actor.kind !== 'staff') throw new BookingError(403, 'Not allowed')
+  // The same goes for marking someone as a plan patient, choosing the visit type and booking outside clinic hours.
+  if ((input.patientId || input.planId !== undefined || input.consultationType !== undefined || input.afterHours) && actor.kind !== 'staff') throw new BookingError(403, 'Not allowed')
 
   const db = tenantDb(tenant)
   const doctor = await loadDoctor(db)
@@ -89,12 +103,17 @@ export async function bookAppointment(tenant: Tenant, input: BookingInput, actor
   const start = new Date(input.startTime)
   const end = new Date(input.endTime)
 
-  // 1. The requested slot must be a real, currently-open slot for this clinic.
-  const ymd = ymdInTz(start, tenant.timezone)
-  const day = await getDayAvailability(tenant, db, doctor as { id: string; timings: WeeklyTimings; slotDurationMins: number }, ymd)
-  // Patients book one slot; clinic staff may book a longer visit, which needs every slot it spans to be free.
-  if (!isOpenRun(day.slots, start, end, doctor.slotDurationMins, actor.kind === 'staff' ? undefined : 1)) {
-    throw new BookingError(409, 'This slot is no longer available')
+  // 1. The requested slot must be a real, currently-open slot for this clinic, unless staff are booking outside its hours.
+  const taken = input.afterHours ? 'Another visit is already booked at that time. Choose another.' : 'This slot is no longer available'
+  if (input.afterHours) {
+    await checkAfterHours(tenant, db, doctor, start, end)
+  } else {
+    const ymd = ymdInTz(start, tenant.timezone)
+    const day = await getDayAvailability(tenant, db, doctor as { id: string; timings: WeeklyTimings; slotDurationMins: number }, ymd)
+    // Patients book one slot; clinic staff may book a longer visit, which needs every slot it spans to be free.
+    if (!isOpenRun(day.slots, start, end, doctor.slotDurationMins, actor.kind === 'staff' ? undefined : 1)) {
+      throw new BookingError(409, taken)
+    }
   }
 
   // 2. Abuse limit for the public flow: every attempt counts against the caller's
@@ -178,7 +197,7 @@ export async function bookAppointment(tenant: Tenant, input: BookingInput, actor
       const holder = lock.data()?.appointmentId as string | undefined
       const holderSnap = holder ? await tx.get(db.col('appointments').doc(holder)) : null
       if (holderSnap?.exists && holderSnap.data()?.status === 'BOOKED') {
-        throw new BookingError(409, 'This slot is no longer available')
+        throw new BookingError(409, taken)
       }
       // otherwise the lock is stale (its appointment was cancelled) — reuse it
     }
@@ -191,7 +210,7 @@ export async function bookAppointment(tenant: Tenant, input: BookingInput, actor
       return a.doctorId === doctor.id && a.status === 'BOOKED' &&
         start < a.endTime.toDate() && end > a.startTime.toDate()
     })
-    if (clash) throw new BookingError(409, 'This slot is no longer available')
+    if (clash) throw new BookingError(409, taken)
 
     tx.create(apptRef, appointment)
     tx.set(lockRef, { appointmentId: apptRef.id, startTime: start, createdAt: now })

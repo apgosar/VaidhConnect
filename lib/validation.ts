@@ -43,6 +43,8 @@ export const bookingSchema = z.object({
   chiefComplaint: trimmed(500).optional(),
   /** Staff-only: at clinic, home visit and so on. Left out, the visit is at the clinic. */
   consultationType: trimmed(MAX_CONSULTATION_TYPE_LENGTH).optional(),
+  /** Staff-only: a time outside the clinic's hours, so it need not be one of the open slots. */
+  afterHours: z.boolean().optional(),
   // 4-digit PIN: sets one the first time, or proves identity on a number that already has one.
   pin: z.string().regex(/^\d{4}$/, 'PIN must be exactly 4 digits').optional(),
 }).refine(b => !!b.patient !== !!b.patientId, 'Provide either patient details or a patientId')
