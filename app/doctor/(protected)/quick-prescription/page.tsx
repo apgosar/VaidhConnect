@@ -1,12 +1,15 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { CheckCircle2, Download, Eye, FilePlus2, UserRound } from 'lucide-react'
 import { ageDobPayload } from '@/components/ui/AgeDobFields'
 import { PatientEntryFields, usePatientEntry, type KnownPatient } from '@/components/doctor/PatientEntry'
 import { emptyRx, rxHasContent, rxToPayload, type RxContent } from '@/lib/rxContent'
 import { PrescriptionFields } from '@/components/doctor/PrescriptionFields'
+import { PastVisits } from '@/components/doctor/PastVisits'
+import { CopiedNotice, useCopyRx } from '@/components/doctor/useCopyRx'
+import type { HistoryAppointment } from '@/components/doctor/AppointmentHistoryList'
 import { HandwrittenRxDraft, type DraftPhoto } from '@/components/doctor/HandwrittenRx'
 import { SaveShareBar, type ShareState } from '@/components/doctor/SaveShareBar'
 import { DoctorPageHeader } from '@/components/doctor/DoctorPageHeader'
@@ -28,6 +31,22 @@ export default function QuickPrescriptionPage() {
   const choose = entry.choose
 
   const [rx, setRx] = useState<RxContent>(emptyRx)
+  // "Copy Rx" from the chosen patient's past visits
+  const copying = useCopyRx(rx, setRx)
+  const rxSection = useRef<HTMLElement>(null)
+  const copyRx = async (past: HistoryAppointment) => {
+    if (await copying.copy(past)) { setError(''); rxSection.current?.scrollIntoView?.({ block: 'start' }) }
+  }
+  // What was copied belongs to that patient alone: it must never stay on the form for someone else.
+  const patientId = chosen?.id
+  const copiedFor = useRef(patientId)
+  useEffect(() => {
+    if (copiedFor.current === patientId) return
+    copiedFor.current = patientId
+    if (copying.discard()) toast('The copied prescription was removed, because the patient changed')
+    // runs only when the patient changes
+  }, [patientId])
+
   // Photos of a handwritten prescription. With any, the patient gets only the photos.
   const [photos, setPhotos] = useState<DraftPhoto[]>([])
   const [addingPhotos, setAddingPhotos] = useState(false)
@@ -101,6 +120,7 @@ export default function QuickPrescriptionPage() {
   }
 
   const startAnother = () => {
+    copying.clear()
     entry.reset()
     setRx(emptyRx())
     for (const p of photos) URL.revokeObjectURL(p.url)
@@ -143,14 +163,17 @@ export default function QuickPrescriptionPage() {
       <section className="card p-5 space-y-4" aria-labelledby="qp-patient">
         <h2 id="qp-patient" className="font-semibold text-slate-800">Patient</h2>
         <PatientEntryFields entry={entry} idPrefix="qp" numberHint="The prescription is sent to this WhatsApp number." />
+        {chosen && <PastVisits key={chosen.id} patientId={chosen.id} onCopyRx={copyRx} copyingId={copying.copyingId} />}
+        {copying.error && <Alert variant="error">{copying.error}</Alert>}
       </section>
 
-      <section className="card p-5 space-y-5" aria-labelledby="qp-rx">
+      <section ref={rxSection} className="card p-5 space-y-5 scroll-mt-4" aria-labelledby="qp-rx">
         <h2 id="qp-rx" className="font-semibold text-slate-800">Prescription</h2>
         <HandwrittenRxDraft photos={photos} onChange={setPhotos} onBusy={setAddingPhotos} />
         {photos.length > 0 && (
           <Alert variant="info">The patient gets only the photo. Anything you type below is for your own reference and shows in the patient&apos;s history.</Alert>
         )}
+        <CopiedNotice copied={copying.copied} onUndo={copying.undo} />
         <PrescriptionFields remote value={rx} onChange={patch => setRx(prev => ({ ...prev, ...patch }))} baseDate={today} photoOnly={photos.length > 0} />
       </section>
 

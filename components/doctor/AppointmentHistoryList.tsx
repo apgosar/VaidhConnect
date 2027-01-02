@@ -30,6 +30,12 @@ export interface HistoryAppointment {
   } | null
 }
 
+/** The visits that have happened, in the order given. `exceptId`: the one being looked at. */
+export function pastVisits(all: HistoryAppointment[], exceptId?: string): HistoryAppointment[] {
+  const now = new Date()
+  return all.filter(a => a.id !== exceptId && (a.status === 'COMPLETED' || (!!a.startTime && new Date(a.startTime) <= now)))
+}
+
 interface AppointmentHistoryListProps {
   appointments: HistoryAppointment[]
   canPrescribe?: boolean
@@ -38,6 +44,8 @@ interface AppointmentHistoryListProps {
   onCopyRx?: (appointment: HistoryAppointment) => void
   /** The visit being copied right now. */
   copyingId?: string | null
+  /** Open visits in a new tab, where leaving the page would lose what is being written. */
+  newTab?: boolean
 }
 
 export default function AppointmentHistoryList({
@@ -46,6 +54,7 @@ export default function AppointmentHistoryList({
   emptyMessage = 'No past appointments yet',
   onCopyRx,
   copyingId = null,
+  newTab = false,
 }: AppointmentHistoryListProps) {
   if (appointments.length === 0) {
     return (
@@ -69,6 +78,7 @@ export default function AppointmentHistoryList({
               {/* Clickable appointment summary -> opens full appointment page */}
               <Link
                 href={`/doctor/appointments/${appt.id}`}
+                target={newTab ? '_blank' : undefined}
                 className="flex gap-3 flex-1 min-w-0 group"
               >
                 <div className="mt-1.5 shrink-0">
@@ -211,6 +221,7 @@ export default function AppointmentHistoryList({
                 )}
                 <Link
                   href={`/doctor/appointments/${appt.id}`}
+                  target={newTab ? '_blank' : undefined}
                   className="p-1 rounded hover:bg-black/5 transition-colors"
                   aria-label="Open appointment details"
                 >

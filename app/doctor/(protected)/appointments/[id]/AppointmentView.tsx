@@ -12,7 +12,7 @@ import { toast } from '@/components/ui/Toaster'
 import { SkeletonForm } from '@/components/ui/Skeleton'
 import { ContactButtons } from '@/components/doctor/ContactButtons'
 import { WhatsAppWarningBadge } from '@/components/doctor/WhatsAppWarningBadge'
-import AppointmentHistoryList, { type HistoryAppointment } from '@/components/doctor/AppointmentHistoryList'
+import AppointmentHistoryList, { pastVisits, type HistoryAppointment } from '@/components/doctor/AppointmentHistoryList'
 import { WhatsAppIcon } from '@/components/ui/WhatsAppIcon'
 import { Alert } from '@/components/ui/Alert'
 import { formatDate, computeAge, durationLabel } from '@/lib/slots'
@@ -26,7 +26,7 @@ import { bookingVisitType } from '@/lib/rxSettings'
 import { useRxOptions } from '@/components/doctor/useRxOptions'
 import { VisitTypeChoice, VisitTypeIcon, visitTypeLabel } from '@/components/doctor/VisitType'
 import { emptyRx, rxFromStored, rxHasContent, rxSnapshot, rxToPayload, type RxContent } from '@/lib/rxContent'
-import { copyFromVisit, undoFill } from '@/lib/pastRx'
+import { CopiedNotice, useCopyRx } from '@/components/doctor/useCopyRx'
 import { readFailure, networkFailureText } from '@/lib/clientErrors'
 import { LangText } from '@/components/ui/LangText'
 import { RescheduleDialog } from '@/components/booking/RescheduleDialog'
@@ -71,9 +71,8 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
   const [savedRx, setSavedRx] = useState('')
   const [rxBusy, setRxBusy] = useState<'save' | 'send' | null>(null)
   const [rxProblem, setRxProblem] = useState('')
-  // "Copy Rx" from the history: which visit it came from, what it filled in, and what was there before (for Undo).
-  const [copied, setCopied] = useState<{ from: string; filled: Partial<RxContent>; before: RxContent } | null>(null)
-  const [copyingId, setCopyingId] = useState<string | null>(null)
+  // "Copy Rx" from the history
+  const copying = useCopyRx(rx, setRx)
   // Photos of a handwritten prescription. With any on the visit, the patient gets only the photos.
   const [photoCount, setPhotoCount] = useState(0)
   const [uploads, setUploads] = useState(0)
@@ -155,13 +154,7 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
       .then(r => r.json())
       .then(data => {
         if (cancelled) return
-        const now = new Date()
-        const past = ((data.appointments ?? []) as HistoryAppointment[]).filter(a => {
-          if (a.id === appt.id) return false
-          const start = a.startTime ? new Date(a.startTime) : null
-          return a.status === 'COMPLETED' || (start !== null && start <= now)
-        })
-        setHistoryAppts(past)
+        setHistoryAppts(pastVisits(data.appointments ?? [], appt.id))
       })
       .catch(err => console.error('Failed to fetch patient history:', err))
       .finally(() => {
@@ -214,27 +207,12 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
 
   const phoneOk = !!appt && /^\+\d{8,15}$/.test(appt.patient.phone)
 
-  /** Starts today's prescription from a past visit's. Nothing is saved or sent until the doctor does it. */
   const copyRx = async (past: HistoryAppointment) => {
-    setError(''); setCopyingId(past.id)
-    try {
-      const res = await fetch(`/api/appointments/${past.id}`)
-      if (!res.ok) { setError(await readFailure(res, 'Could not copy that prescription.')); return }
-      const { appointment: a } = await res.json()
-      // Copying a second visit replaces the first, so the two are never mixed.
-      const before = copied ? { ...rx, ...undoFill(rx, copied.filled, copied.before) } : rx
-      const filled = copyFromVisit(before, rxFromStored(a?.prescription, a?.chiefComplaint))
-      if (Object.keys(filled).length === 0) { setError('That prescription has nothing that can be copied.'); return }
-      setRx({ ...before, ...filled })
-      setCopied({ from: formatDate(past.startTime), filled, before })
-      setRxProblem(''); setShare({ state: 'idle' })
-      if (appt?.prescription) setRxEditing(true)
-      setActiveTab('prescription')
-    } catch {
-      setError(networkFailureText())
-    } finally {
-      setCopyingId(null)
-    }
+    setError('')
+    if (!await copying.copy(past)) return
+    setRxProblem(''); setShare({ state: 'idle' })
+    if (appt?.prescription) setRxEditing(true)
+    setActiveTab('prescription')
   }
 
   /** Saves the form. Returns the prescription's id, or null after showing what went wrong. */
@@ -274,7 +252,7 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
       }
       await fetchAppt(true)
       setRxEditing(false) // saved: back to the read-only view
-      setCopied(null)
+      copying.clear()
       if (!alsoSend) toast('Prescription saved')
     } catch {
       setRxProblem(networkFailureText())
@@ -426,8 +404,8 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
         )}
       </div>
 
-      {error && (
-        <Alert>{error}</Alert>
+      {(error || copying.error) && (
+        <Alert>{error || copying.error}</Alert>
       )}
 
       {/* Tabs */}
@@ -525,18 +503,11 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
               {appt.prescription && (
                 <div className="flex items-center justify-between gap-2 -mt-2">
                   <p className="text-sm text-slate-600">Editing the saved prescription.</p>
-                  <button type="button" onClick={() => { setRxEditing(false); setCopied(null); fetchAppt(true) }} className="btn btn-ghost btn-sm" disabled={rxBusy !== null}>Cancel</button>
+                  <button type="button" onClick={() => { setRxEditing(false); copying.clear(); fetchAppt(true) }} className="btn btn-ghost btn-sm" disabled={rxBusy !== null}>Cancel</button>
                 </div>
               )}
 
-              {copied && (
-                <div role="status" className="flex flex-wrap items-center justify-between gap-x-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
-                  <p className="flex-1" style={{ minWidth: '12rem' }}>
-                    Copied from the visit on {copied.from}. Vitals, examination, test results and the follow-up date were not copied. Check it before sending.
-                  </p>
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setRx(prev => ({ ...prev, ...undoFill(prev, copied.filled, copied.before) })); setCopied(null) }}>Undo</button>
-                </div>
-              )}
+              <CopiedNotice copied={copying.copied} onUndo={copying.undo} />
 
               <PrescriptionFields
                 value={rx}
@@ -631,7 +602,7 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
               appointments={historyAppts}
               canPrescribe={canPrescribe}
               onCopyRx={canPrescribe ? copyRx : undefined}
-              copyingId={copyingId}
+              copyingId={copying.copyingId}
               emptyMessage="No past appointments found for this patient."
             />
           )}

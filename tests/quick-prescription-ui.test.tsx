@@ -11,7 +11,7 @@ type Route = (url: string, init?: RequestInit) => Response | Promise<Response>
 const ASHA = { id: 'p1', name: 'Asha Rao', phone: '+919800000001', dob: '1990-11-05T00:00:00.000Z' }
 const RAVI = { id: 'p2', name: 'Ravi Shah', phone: '+919811111111', dob: '1985-02-03T00:00:00.000Z' }
 
-function stubServer(routes: { search?: Route; save?: Route; share?: Route } = {}) {
+function stubServer(routes: { search?: Route; save?: Route; share?: Route; history?: Route; visit?: Route } = {}) {
   const calls: Call[] = []
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ url, init })
@@ -23,6 +23,8 @@ function stubServer(routes: { search?: Route; save?: Route; share?: Route } = {}
     }
     if (url === '/api/doctor/quick-prescription') return routes.save ? routes.save(url, init) : Response.json({ appointmentId: 'a1', patientId: 'p1', prescriptionId: 'rx1', patientCreated: true }, { status: 201 })
     if (url === '/api/prescriptions/rx1/whatsapp') return routes.share ? routes.share(url, init) : Response.json({ ok: true, to: '+91*******001' })
+    if (url.endsWith('/history')) return routes.history ? routes.history(url, init) : Response.json({ appointments: [] })
+    if (url.startsWith('/api/appointments/') && routes.visit) return routes.visit(url, init)
     if (url === '/api/prescriptions/complaints') return Response.json({ complaints: [] })
     if (url.startsWith('/api/prescriptions/medicines')) return Response.json({ medicines: [] })
     throw new Error('unexpected request ' + url)
@@ -487,5 +489,97 @@ describe('a handwritten prescription', () => {
     await user.click(screen.getByRole('button', { name: /Save only/ }))
     await screen.findByText(/Prescription saved/)
     expect(typeof saves(calls)[0].init!.body).toBe('string')
+  })
+})
+
+describe('the past visits of a chosen patient', () => {
+  const past = (id: string, startTime: string, diagnosis: string) => ({ id, startTime, status: 'COMPLETED', prescription: { id: `rx-${id}`, diagnosis, details: [{ label: 'Medicines', value: 'x' }] } })
+  const HISTORY = [past('v4', '2026-10-05T04:30:00.000Z', 'Diabetes'), past('v3', '2026-09-05T04:30:00.000Z', 'Fever'), past('v2', '2026-08-05T04:30:00.000Z', 'Cough'), past('v1', '2026-07-05T04:30:00.000Z', 'Cold')]
+  const RX: Record<string, object> = {
+    v4: { diagnosis: 'Diabetes', history: 'Diabetic for 5 years', medicines: [{ name: 'Metformin', dosage: '500 mg', frequency: '', duration: '' }], vitals: { bp: '150/95' }, followUpDate: '2026-10-20' },
+    v3: { diagnosis: 'Fever', medicines: [{ name: 'Paracetamol', dosage: '650 mg', frequency: '', duration: '' }] },
+  }
+  const server = (more = {}) => stubServer({
+    history: url => Response.json({ appointments: url.includes('/p1/') ? HISTORY : [] }),
+    visit: url => Response.json({ appointment: { id: 'v', prescription: RX[url.split('/').pop()!] } }), ...more,
+  })
+  const pick = async (user: ReturnType<typeof userEvent.setup>, typed = 'asha', name = /Asha Rao/) => {
+    await user.type(field(/^Name/), typed)
+    await user.click(await screen.findByRole('option', { name }))
+  }
+  const copyButtons = () => screen.findAllByRole('button', { name: /^Copy Rx/ })
+
+  it('show as soon as the patient is picked, the latest three first, and open in a new tab', async () => {
+    server(); const user = userEvent.setup()
+    render(<QuickPrescriptionPage />)
+    expect(screen.queryByText(/^Past visits/)).toBeNull()
+    await pick(user)
+    expect(await screen.findByText('Past visits (4)')).toBeTruthy()
+    expect(await copyButtons()).toHaveLength(3)
+    expect(screen.getAllByRole('link', { name: 'Open appointment details' })[0].getAttribute('target')).toBe('_blank')
+    await user.click(screen.getByRole('button', { name: 'Show all 4 visits' }))
+    expect(await copyButtons()).toHaveLength(4)
+  })
+
+  it('Copy Rx fills the form, which can be edited and saved for that patient', async () => {
+    const calls = server(); const user = userEvent.setup()
+    render(<QuickPrescriptionPage />)
+    await pick(user)
+    await user.click((await copyButtons())[0])
+    expect(await screen.findByText(/Copied from the visit on 05 Oct 2026/)).toBeTruthy()
+    expect(medicineName().value).toBe('Metformin')
+    // it will be printed, so it shows even though this clinic has the History field turned off
+    expect(screen.getByLabelText('History details')).toBeTruthy()
+    fireEvent.change(screen.getAllByLabelText('Dosage')[0], { target: { value: '850 mg' } })
+    await user.click(screen.getByRole('button', { name: /Save only/ }))
+    await screen.findByText(/Prescription saved for Asha Rao/)
+    expect(JSON.parse(saves(calls)[0].init!.body as string)).toMatchObject({
+      patientId: 'p1', diagnosis: 'Diabetes', history: 'Diabetic for 5 years', medicines: [{ name: 'Metformin', dosage: '850 mg' }], vitals: null, followUpDate: null,
+    })
+  })
+
+  it('never leaves one patient\'s copied medicines on the form for another, even edited ones', async () => {
+    server(); const user = userEvent.setup()
+    render(<QuickPrescriptionPage />)
+    await pick(user)
+    fireEvent.change(field(/Additional Notes/), { target: { value: 'My own note' } })
+    await user.click((await copyButtons())[0])
+    await screen.findByText(/Copied from the visit on 05 Oct/)
+    fireEvent.change(medicineName(), { target: { value: 'Metformin SR' } })
+    await user.click((await copyButtons())[1])
+    await screen.findByText(/Copied from the visit on 05 Sep/)
+    expect(medicineName().value).toBe('Paracetamol')
+    fireEvent.change(medicineName(), { target: { value: 'Paracetamol 1g' } })
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    await user.click(screen.getByRole('button', { name: /Not them/ }))
+    await waitFor(() => expect(medicineName().value).toBe(''))
+    expect(field(/^Diagnosis/).value).toBe('')
+    expect(field(/Additional Notes/).value).toBe('My own note')
+    await pick(user, 'ravi', /Ravi Shah/)
+    expect(await screen.findByText('No past visits yet.')).toBeTruthy()
+  })
+
+  it('ignores a copy that arrives after the patient was changed', async () => {
+    let arrive!: (r: Response) => void
+    server({ visit: () => new Promise<Response>(r => { arrive = r }) }); const user = userEvent.setup()
+    render(<QuickPrescriptionPage />)
+    await pick(user)
+    await user.click((await copyButtons())[0])
+    await user.click(screen.getByRole('button', { name: /Not them/ }))
+    arrive(Response.json({ appointment: { id: 'v4', prescription: RX.v4 } }))
+    await new Promise(r => setTimeout(r, 50))
+    expect(medicineName().value).toBe('')
+    expect(screen.queryByText(/Copied from the visit/)).toBeNull()
+  })
+
+  it('does not get in the way when it cannot be loaded', async () => {
+    const calls = server({ history: () => new Response('{}', { status: 500 }) }); const user = userEvent.setup()
+    render(<QuickPrescriptionPage />)
+    await pick(user)
+    expect(await screen.findByText(/Could not load the past visits/)).toBeTruthy()
+    await user.type(medicineName(), 'Syrup')
+    await user.click(screen.getByRole('button', { name: /Save only/ }))
+    await screen.findByText(/Prescription saved for Asha Rao/)
+    expect(saves(calls)).toHaveLength(1)
   })
 })
