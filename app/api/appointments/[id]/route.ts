@@ -9,6 +9,7 @@ import { audit } from '@/lib/audit'
 import { getPatientSession } from '@/lib/auth/patientPin'
 import { apiError } from '@/lib/errors'
 import { patientPlansOf, planOf } from '@/lib/patientPlans'
+import { MAX_CONSULTATION_TYPE_LENGTH } from '@/lib/rxSettings'
 import { getUndeliverableWhatsAppPhones, isPatientWhatsAppUndeliverable } from '@/lib/whatsappStatus'
 
 const STATUSES = ['BOOKED', 'COMPLETED', 'CANCELLED', 'NO_SHOW'] as const
@@ -17,6 +18,7 @@ const patchSchema = z.object({
   status: z.enum(STATUSES).optional(),
   chiefComplaint: z.string().trim().max(500).optional(),
   consultationNotes: z.string().max(10000).optional(),
+  consultationType: z.string().trim().min(1).max(MAX_CONSULTATION_TYPE_LENGTH).optional(),
 })
 
 // Doctor-only: consumed by the doctor appointment detail page. Patients
@@ -110,7 +112,7 @@ export async function PATCH(
 
     const parsed = await parseBody(request, patchSchema)
     if ('error' in parsed) return parsed.error
-    const { status, chiefComplaint, consultationNotes } = parsed.data
+    const { status, chiefComplaint, consultationNotes, consultationType } = parsed.data
 
     const session = await getSession()
 
@@ -118,7 +120,7 @@ export async function PATCH(
       // A patient may only cancel, and only an appointment their PIN session
       // owns. Everything else needs a signed-in clinic user.
       const patient = await getPatientSession(tenant)
-      const bareCancel = status === 'CANCELLED' && chiefComplaint === undefined && consultationNotes === undefined
+      const bareCancel = status === 'CANCELLED' && chiefComplaint === undefined && consultationNotes === undefined && consultationType === undefined
       if (!patient || !bareCancel) return apiError('UNAUTHORIZED')
       await cancelAppointment(tenant, id, { kind: 'patient', session: patient })
       return Response.json({ ok: true })
@@ -140,6 +142,7 @@ export async function PATCH(
     if (status && status !== 'CANCELLED' && status !== 'BOOKED') update.status = status
     if (chiefComplaint !== undefined) update.chiefComplaint = chiefComplaint
     if (consultationNotes !== undefined) update.consultationNotes = consultationNotes
+    if (consultationType !== undefined) update.consultationType = consultationType
     if (Object.keys(update).length > 1) await ref.update(update)
 
     await audit(tenant, session, 'appointment.update', `appointments/${id}`, { status, notesChanged: consultationNotes !== undefined })

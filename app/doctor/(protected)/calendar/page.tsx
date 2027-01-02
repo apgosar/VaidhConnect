@@ -1,11 +1,10 @@
 'use client'
 
-import { isRemoteVisit } from '@/lib/rxSettings'
 import { useState, useEffect } from 'react'
 import { format, addDays, parseISO, isSameDay, isValid, startOfDay, endOfDay } from 'date-fns'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { ChevronLeft, ChevronRight, Calendar, Plus, Video } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Calendar, Plus } from 'lucide-react'
 import { ageSex } from '@/lib/gender'
 import { ContactButtons } from '@/components/doctor/ContactButtons'
 import { WhatsAppWarningBadge } from '@/components/doctor/WhatsAppWarningBadge'
@@ -13,6 +12,7 @@ import { planCardStyle } from '@/components/doctor/PlanBadge'
 import type { PatientPlan } from '@/lib/patientPlans'
 import { formatBlockRangeForDay, isMultiDayBlock, durationLabel } from '@/lib/slots'
 import { DoctorPageHeader } from '@/components/doctor/DoctorPageHeader'
+import { VisitTypeIcon } from '@/components/doctor/VisitType'
 import { WeekGrid } from '@/components/doctor/WeekGrid'
 import { SkeletonList } from '@/components/ui/Skeleton'
 import { LangText } from '@/components/ui/LangText'
@@ -270,18 +270,11 @@ export default function CalendarPage() {
               <div className="flex justify-between items-start">
                 <div>
                   <p className="font-semibold text-sm flex items-center gap-1.5 flex-wrap">
-                    <Link href={`/doctor/appointments/${appt.id}`} className="after:absolute after:inset-0"><LangText>{appt.patient.name}</LangText></Link>
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <VisitTypeIcon visit={appt} size={16} />
+                      <Link href={`/doctor/appointments/${appt.id}`} className="after:absolute after:inset-0"><LangText>{appt.patient.name}</LangText></Link>
+                    </span>
                     {tagOf(appt) && <span className="font-normal">{tagOf(appt)}</span>}
-                    {isRemoteVisit(appt) && (
-                      <span
-                        className="inline-flex items-center text-brand"
-                        title="Phone / video consultation"
-                        role="img"
-                        aria-label="Phone / video consultation"
-                      >
-                        <Video size={14} aria-hidden="true" />
-                      </span>
-                    )}
                     {planForScreenReader(appt)}
                     {appt.patient.whatsappUndeliverable && <WhatsAppWarningBadge variant="compact" />}
                   </p>
@@ -319,13 +312,14 @@ export default function CalendarPage() {
               <span className="flex shrink-0 items-center gap-1">
                 {planForScreenReader(appt)}
                 {appt.patient.whatsappUndeliverable && <WhatsAppWarningBadge variant="compact" />}
-                {isRemoteVisit(appt) && <span className="text-brand" title="Phone / video consultation" role="img" aria-label="Phone / video consultation"><Video size={12} aria-hidden="true" /></span>}
               </span>
             )
             return (
               <>
                 <span className="flex items-center justify-between gap-1">
-                  <span className="min-w-0 truncate"><span className="font-semibold"><LangText>{appt.patient.name}</LangText></span>{tag && ` ${tag}`}{compact && <span className="font-tabular">, {time}</span>}</span>
+                  {/* First, so that a long name can never push it out of the card */}
+                  <VisitTypeIcon visit={appt} size={12} />
+                  <span className="min-w-0 flex-1 truncate"><span className="font-semibold"><LangText>{appt.patient.name}</LangText></span>{tag && ` ${tag}`}{compact && <span className="font-tabular">, {time}</span>}</span>
                   {icons}
                 </span>
                 {!compact && <span className="block truncate font-tabular">{time}{durationLabel(appt.startTime, appt.endTime) && ` · ${durationLabel(appt.startTime, appt.endTime)}`}</span>}

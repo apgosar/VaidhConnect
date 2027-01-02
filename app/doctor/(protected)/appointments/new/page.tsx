@@ -8,6 +8,9 @@ import { MAX_SLOTS_PER_VISIT } from '@/lib/slots'
 import { ageDobAsDob } from '@/components/ui/AgeDobFields'
 import { PatientEntryFields, usePatientEntry } from '@/components/doctor/PatientEntry'
 import { PlanField } from '@/components/doctor/PlanField'
+import { VisitTypeChoice } from '@/components/doctor/VisitType'
+import { useRxOptions } from '@/components/doctor/useRxOptions'
+import { bookingVisitType } from '@/lib/rxSettings'
 import { DoctorPageHeader } from '@/components/doctor/DoctorPageHeader'
 import { SkeletonForm } from '@/components/ui/Skeleton'
 import { LoadingBlock } from '@/components/ui/Spinner'
@@ -24,6 +27,10 @@ export default function NewAppointmentPage() {
   // How many slots long the visit is. One is the usual; staff can lengthen it a slot at a time.
   const [count, setCount] = useState(1)
   const [complaint, setComplaint] = useState('')
+  // At the clinic unless staff say otherwise; never needed to book.
+  const { settings } = useRxOptions()
+  const [chosenType, setChosenType] = useState('')
+  const visitType = chosenType || (settings && bookingVisitType(settings)) || ''
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [booked, setBooked] = useState<{ label: string; name: string; minutes: number } | null>(null)
@@ -62,7 +69,7 @@ export default function NewAppointmentPage() {
     if (!slot) return
     setSaving(true); setError('')
     const body: Record<string, unknown> = {
-      startTime: slot.start, endTime: visitEnd!.toISOString(), chiefComplaint: complaint || undefined,
+      startTime: slot.start, endTime: visitEnd!.toISOString(), chiefComplaint: complaint || undefined, consultationType: chosenType || undefined,
       // Sent only when it was set or changed here; the server keeps it on the patient for next time.
       ...(entry.planId !== (entry.chosen?.plan?.id ?? '') ? { planId: entry.planId || null } : {}),
       ...(entry.chosen
@@ -81,7 +88,7 @@ export default function NewAppointmentPage() {
   }
 
   const reset = () => {
-    setBooked(null); entry.reset(); setCount(1); setComplaint(''); setSlot(null); setError('')
+    setBooked(null); entry.reset(); setCount(1); setComplaint(''); setChosenType(''); setSlot(null); setError('')
     if (config) setDate(config.today)
   }
 
@@ -162,9 +169,16 @@ export default function NewAppointmentPage() {
         )}
       </section>
 
+      {settings?.consultationType && (
+        <section className="card p-5 space-y-2" aria-labelledby="appt-type">
+          <h2 id="appt-type" className="font-semibold">3. Visit type <span className="text-xs font-normal" style={{ color: 'var(--color-sage)' }}>(optional)</span></h2>
+          <VisitTypeChoice options={settings.consultationTypes} value={visitType} onChange={setChosenType} labelledBy="appt-type" />
+        </section>
+      )}
+
       {config.enableChiefComplaint && (
         <section className="card p-5 space-y-2">
-          <h2 className="font-semibold">3. Reason for visit <span className="text-xs font-normal" style={{ color: 'var(--color-sage)' }}>(optional)</span></h2>
+          <h2 className="font-semibold">{settings?.consultationType ? 4 : 3}. Reason for visit <span className="text-xs font-normal" style={{ color: 'var(--color-sage)' }}>(optional)</span></h2>
           <textarea aria-label="Reason for visit" className="form-textarea" rows={2} maxLength={500} value={complaint} onChange={e => setComplaint(e.target.value)} />
         </section>
       )}

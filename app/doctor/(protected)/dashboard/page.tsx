@@ -11,6 +11,7 @@ import { LangText } from '@/components/ui/LangText'
 import { ContactButtons } from '@/components/doctor/ContactButtons'
 import { WhatsAppWarningBadge } from '@/components/doctor/WhatsAppWarningBadge'
 import { PlanBadge } from '@/components/doctor/PlanBadge'
+import { VisitTypeIcon, visitTypeLabel } from '@/components/doctor/VisitType'
 import { patientPlansOf, planOf } from '@/lib/patientPlans'
 import { getUndeliverableWhatsAppPhones, isPatientWhatsAppUndeliverable } from '@/lib/whatsappStatus'
 import Link from 'next/link'
@@ -186,10 +187,10 @@ export default async function DoctorDashboard() {
           <div className="min-w-0">
             <h2 id="next-patient" className="text-sm font-semibold font-tabular" style={{ color: 'var(--color-link)' }}>
               {next.stage === 'now' ? 'Now' : 'Next patient'}, {formatTimeInTz(next.startTime, tenant.timezone)}
-              {durationLabel(next.startTime, next.endTime) && ` · ${durationLabel(next.startTime, next.endTime)}`}
+              {durationLabel(next.startTime, next.endTime) && ` · ${durationLabel(next.startTime, next.endTime)}`} · {visitTypeLabel(next)}
             </h2>
             <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-lg font-bold" style={{ color: 'var(--color-charcoal)' }}>
-              <LangText>{next.patient?.name ?? 'Unknown'}</LangText>
+              <span className="flex min-w-0 items-center gap-1.5"><VisitTypeIcon visit={next} size={18} decorative /><LangText>{next.patient?.name ?? 'Unknown'}</LangText></span>
               {ageSexOf(next.patient) && <span className="text-base font-normal" style={{ color: 'var(--color-sage)' }}>{ageSexOf(next.patient)}</span>}
               <PlanBadge plan={next.patient?.plan} />
               {next.patient?.whatsappUndeliverable && <WhatsAppWarningBadge variant="compact" />}
@@ -254,10 +255,16 @@ export default async function DoctorDashboard() {
                 <div className="timeline-rail" aria-hidden="true"><span className="timeline-dot" /></div>
                 <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-2">
                   <p className="min-w-0 font-medium text-sm flex items-center gap-1.5 flex-wrap" style={{ color: 'var(--color-charcoal)' }}>
-                    <Link href={visitHref(appt.id)} className="after:absolute after:inset-0"><LangText>{appt.patient?.name ?? 'Unknown'}</LangText></Link>
+                    {/* Together, so a long name wraps beside the symbol and not below it */}
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <VisitTypeIcon visit={appt} size={16} />
+                      <Link href={visitHref(appt.id)} className="after:absolute after:inset-0"><LangText>{appt.patient?.name ?? 'Unknown'}</LangText></Link>
+                    </span>
                     {ageSexOf(appt.patient) && <span className="font-normal" style={{ color: 'var(--color-sage)' }}>{ageSexOf(appt.patient)}</span>}
                     <PlanBadge plan={appt.patient?.plan} />
                     {appt.patient?.whatsappUndeliverable && <WhatsAppWarningBadge variant="compact" />}
+                    {/* The symbol already says it to screen readers, and alone on a phone. */}
+                    <span aria-hidden="true" className="hidden text-xs font-normal sm:inline" style={{ color: 'var(--color-sage)' }}>{visitTypeLabel(appt)}</span>
                   </p>
                   <div className="flex flex-wrap items-center gap-1.5">
                     {appt.prescription && <span className="badge badge-green">Rx</span>}
@@ -348,12 +355,13 @@ export default async function DoctorDashboard() {
               >
                 <div>
                   <p className="font-medium text-sm flex items-center gap-1.5" style={{ color: 'var(--color-charcoal)' }}>
+                    <VisitTypeIcon visit={appt} size={16} decorative />
                     <span>{appt.patient?.name ?? 'Unknown'}</span>
                     <PlanBadge plan={appt.patient?.plan} />
                       {appt.patient?.whatsappUndeliverable && <WhatsAppWarningBadge variant="compact" />}
                   </p>
                   <p className="text-xs font-tabular" style={{ color: 'var(--color-sage)' }}>
-                    {formatDate(appt.startTime)}{durationLabel(appt.startTime, appt.endTime) && ` · ${durationLabel(appt.startTime, appt.endTime)}`}
+                    {formatDate(appt.startTime)}{durationLabel(appt.startTime, appt.endTime) && ` · ${durationLabel(appt.startTime, appt.endTime)}`} · {visitTypeLabel(appt)}
                   </p>
                 </div>
                 <ChevronRight size={15} style={{ color: 'var(--color-sage-light)' }} />

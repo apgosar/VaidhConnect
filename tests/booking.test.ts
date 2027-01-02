@@ -71,6 +71,24 @@ describe('public booking', () => {
     expect(json).not.toMatch(/pinHash|accessId/)
   })
 
+  it.each([
+    ['is at the clinic when nothing is chosen', undefined, undefined, 'At clinic'],
+    ['is what staff chose', 'Home visit', undefined, 'Home visit'],
+    ['uses the clinic\'s own wording', undefined, { consultationTypes: ['Video call', 'Clinic visit'] }, 'Clinic visit'],
+    ['is left empty when no option fits', undefined, { consultationTypes: ['Camp'] }, null],
+    ['is left empty when the clinic does not use the field', undefined, { consultationType: false }, null],
+  ])('the visit type %s', async (_name, consultationType, rxSettings, stored) => {
+    if (rxSettings) fs.coll('clinics').set('c1', { ...fs.coll('clinics').get('c1'), rxSettings })
+    await bookAppointment(tenant, { patient: { ...patient, phone: e164(patient.phone) }, ...slot(9), consultationType } as any, staff)
+    expect(apptDocs()[0].consultationType).toBe(stored)
+  })
+
+  it('a patient\'s own booking is at the clinic, and cannot say otherwise', async () => {
+    expect(await err(bookAppointment(tenant, { patient: { ...patient, phone: e164(patient.phone) }, ...slot(9), pin: '4821', consultationType: 'Home visit' } as any, pub()))).toMatchObject({ status: 403 })
+    await book()
+    expect(apptDocs().map(a => a.consultationType)).toEqual(['At clinic'])
+  })
+
   it('links the booking to the PIN that made it', async () => {
     await book()
     expect(apptDocs()[0].accessId).toBe(accessIdFor('+919800000001'))

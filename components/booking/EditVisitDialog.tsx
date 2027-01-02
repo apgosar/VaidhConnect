@@ -10,7 +10,7 @@ import { readFailure, networkFailureText } from '@/lib/clientErrors'
  * What staff can do to a booked visit: move it to another time, or cancel it. Cancelling asks once more inside the
  * dialog (it tells the patient on WhatsApp and frees the time), so a mis-tap cannot cancel a visit.
  */
-export function EditVisitDialog({ open, appointmentId, patientName, whenText, onClose, onReschedule, onCancelled }: {
+export function EditVisitDialog({ open, appointmentId, patientName, whenText, onClose, onReschedule, onCancelled, children }: {
   open: boolean
   appointmentId: string
   patientName: string
@@ -19,6 +19,8 @@ export function EditVisitDialog({ open, appointmentId, patientName, whenText, on
   onClose: () => void
   onReschedule: () => void
   onCancelled: () => void
+  /** Anything else that can be changed about the visit, shown above the two actions. */
+  children?: React.ReactNode
 }) {
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -57,6 +59,7 @@ export function EditVisitDialog({ open, appointmentId, patientName, whenText, on
         </div>
       ) : (
         <div className="space-y-2">
+          {children}
           <button type="button" onClick={onReschedule} className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 text-left hover:bg-slate-50">
             <CalendarClock size={20} className="shrink-0 text-brand" aria-hidden="true" />
             <span><span className="block font-medium text-slate-800">Reschedule</span><span className="block text-xs text-slate-500">Move it to another day or time</span></span>

@@ -123,6 +123,23 @@ describe('adding a new patient while booking (staff)', () => {
   })
 })
 
+describe('the type of visit (staff)', () => {
+  const bookWith = async (type?: string) => {
+    const calls = stubBooking(); const user = userEvent.setup()
+    render(<NewAppointmentPage />)
+    await user.type(await screen.findByLabelText(/^Name/), 'Kir')
+    await user.click(await screen.findByRole('option', { name: /Kiran Shah/ }, { timeout: 4000 }))
+    expect(screen.getByRole('button', { name: 'At clinic' }).getAttribute('aria-pressed')).toBe('true')
+    if (type) await user.click(screen.getByRole('button', { name: type }))
+    await user.click(await screen.findByRole('button', { name: /09:00 AM/ }, { timeout: 4000 }))
+    await user.click(screen.getByRole('button', { name: /Book appointment/ }))
+    await screen.findByText(/Appointment booked/)
+    return posted(calls)
+  }
+  it('starts at the clinic and can be left alone', async () => { expect((await bookWith()).consultationType).toBeUndefined() })
+  it('can be changed', async () => { expect((await bookWith('Home visit')).consultationType).toBe('Home visit') })
+})
+
 describe('the length of a visit (staff)', () => {
   const minutes = () => screen.getByTestId('visit-minutes').textContent
   const longer = () => screen.getByRole('button', { name: 'Longer by one slot' }) as HTMLButtonElement
@@ -288,6 +305,21 @@ describe('the calendar', () => {
     render(<CalendarPage />)
     await screen.findByRole('button', { name: 'Previous 7 days' })
     expect(screen.getByText('05 Nov – 11 Nov 2026')).toBeTruthy()
+  })
+
+  it.each([['Day', true], ['Week', false]])('puts the symbol for the type of visit before the name (%s)', async (_view, phone) => {
+    vi.stubGlobal('matchMedia', () => ({ matches: phone }))
+    stubCalendar([
+      appt('a1', 'Came In', '2026-11-05T05:00:00Z'),
+      { ...appt('a2', 'At Home', '2026-11-05T07:00:00Z'), visitType: 'TELECONSULTATION', consultationType: 'Home visit' },
+      { ...appt('a3', 'On Phone', '2026-11-05T09:00:00Z'), visitType: 'TELECONSULTATION' },
+    ])
+    render(<CalendarPage />)
+    for (const [name, type] of [['Came In', 'At clinic'], ['At Home', 'Home visit'], ['On Phone', 'Phone / video']]) {
+      const text = await screen.findByText(name)
+      const symbol = screen.getByRole('img', { name: type })
+      expect(symbol.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
   })
 
   it('shows how long a visit is', async () => {
