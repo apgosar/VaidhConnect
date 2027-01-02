@@ -17,6 +17,12 @@ export interface DayAvailability {
   slotDurationMins: number
 }
 
+/** Has the doctor blocked any part of [start, end)? Looks at the whole block, not only the part inside clinic hours. */
+export async function isBlocked(db: TenantDb, doctorId: string, start: Date, end: Date): Promise<boolean> {
+  const snap = await db.col('blocked_slots').where('endTime', '>', start).get()
+  return snap.docs.some(d => { const b = d.data() as any; return b.doctorId === doctorId && b.startTime.toDate() < end })
+}
+
 /**
  * Bookable slots for one clinic-local calendar day (YYYY-MM-DD), with the
  * periods the doctor has blocked out clipped to real working hours so

@@ -128,3 +128,49 @@ describe('patients booking by an approximate age', () => {
     expect(patientDetailsSchema.safeParse({ name: 'Asha Rao', phone: '+919800000001', dob: '1990-05-01', gender: 'OTHER' }).success).toBe(true)
   })
 })
+
+describe('staff booking after hours', () => {
+  const RAVI = { name: 'Ravi Shah', phone: '+919811111111' }
+  const late = (hh: number, m: number, minutes: number, who = { name: 'Asha Rao', phone: '+919800000001' }) =>
+    bookAppointment(tenant, { patient: { ...who, dob: '1990-05-01' }, ...range(hh, m, minutes), afterHours: true }, staff)
+
+  it('books the evening, the lunch break and a closed day, at any minute', async () => {
+    expect((await late(20, 10, 15)).appointment.status).toBe('BOOKED')
+    expect((await late(13, 0, 30, RAVI)).appointment.status).toBe('BOOKED')
+    expect((await late(24 + 11, 0, 15)).appointment.status).toBe('BOOKED') // Tuesday, closed
+    expect((await late(23, 45, 15)).appointment.status).toBe('BOOKED') // ends exactly at midnight
+  })
+
+  it('is only for staff, and only when asked for', async () => {
+    const pub = await err(bookAppointment(tenant, { patient: { ...RAVI, dob: '1990-05-01' }, ...range(20, 0, 15), afterHours: true, pin: '4821' }, { kind: 'public', ip: '1.1.1.1', session: null }))
+    expect(pub?.status).toBe(403)
+    expect((await err(bookStaff(20, 0, 15)))?.status).toBe(409)
+    expect(appts().size).toBe(0)
+  })
+
+  it('never overlaps another visit', async () => {
+    await late(20, 0, 30)
+    expect(await err(late(20, 20, 15, RAVI))).toMatchObject({ status: 409, message: expect.stringMatching(/already booked/) })
+    expect((await late(20, 30, 15, RAVI)).appointment.status).toBe('BOOKED')
+  })
+
+  it('takes its time out of the open slots when it runs into clinic hours', async () => {
+    await late(8, 50, 15)
+    expect((await err(bookStaff(9, 0, 15, RAVI)))?.status).toBe(409)
+    expect((await bookStaff(9, 15, 15, RAVI)).appointment.status).toBe('BOOKED')
+  })
+
+  it('respects time the doctor has blocked, also outside clinic hours', async () => {
+    await h.db.col('blocked_slots').doc('b1').set({ doctorId: 'c1', startTime: at(19), endTime: at(21), reason: 'Leave' })
+    expect(await err(late(20, 0, 15))).toMatchObject({ status: 409, message: expect.stringMatching(/unavailable/) })
+    expect(await err(late(18, 50, 15))).toMatchObject({ status: 409 })
+    expect((await late(21, 0, 15)).appointment.status).toBe('BOOKED')
+  })
+
+  it('refuses a time that has passed, an odd length, and a visit running past midnight', async () => {
+    expect((await err(late(-1, 0, 15)))?.status).toBe(400)
+    expect((await err(late(20, 0, 20)))?.status).toBe(400)
+    expect((await err(late(20, 0, 15 * 9)))?.status).toBe(400)
+    expect((await err(late(23, 50, 15)))?.status).toBe(400)
+  })
+})

@@ -18,7 +18,7 @@ export interface PastRx extends Treatment {
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
-const blank = (field: keyof Treatment, value: Treatment[keyof Treatment]) =>
+const blank = (field: string, value: Treatment[keyof Treatment]) =>
   field === 'medicines' ? !(value as Medicine[]).some(m => m.name.trim())
     : Array.isArray(value) ? value.length === 0 : !value.trim()
 
@@ -85,9 +85,21 @@ export function fillFromPast(rx: Treatment, past: Treatment, lastFill: Partial<T
 }
 
 /** Takes back what a choice filled in, except fields the doctor has changed since. */
-export function undoFill(rx: Treatment, filled: Partial<Treatment>, before: Treatment): Partial<Treatment> {
-  const patch: Partial<Treatment> = {}
-  const set = <F extends keyof Treatment>(f: F, v: Treatment[F]) => { patch[f] = v }
-  for (const f of TREATMENT_FIELDS) if (f in filled && same(rx[f], filled[f])) set(f, before[f])
+export function undoFill<T extends Partial<RxContent>>(rx: T, filled: Partial<T>, before: T): Partial<T> {
+  const patch: Partial<T> = {}
+  for (const f of Object.keys(filled) as (keyof T)[]) if (same(rx[f], filled[f])) patch[f] = before[f]
+  return patch
+}
+
+/**
+ * "Copy Rx": the same patient's earlier prescription, to be repeated today with a few changes. Everything that was
+ * prescribed is copied over what the form holds. Left out is what belongs to that day alone: vitals, examination,
+ * test results and the follow-up date. Today's complaint stays if there is one. Empty when there is nothing to copy.
+ */
+export function copyFromVisit(rx: RxContent, past: RxContent): Partial<RxContent> {
+  const patch: Partial<RxContent> = {}
+  const set = <F extends keyof RxContent>(f: F, v: RxContent[F]) => { patch[f] = v }
+  for (const f of ['history', ...TREATMENT_FIELDS, 'notes'] as const) if (!blank(f, past[f])) set(f, past[f])
+  if (Object.keys(patch).length > 0 && !rx.chiefComplaint.trim() && past.chiefComplaint.trim()) set('chiefComplaint', past.chiefComplaint)
   return patch
 }

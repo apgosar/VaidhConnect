@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
 
 // POST /api/appointments — book an appointment.
 //  - Clinic staff (signed in) book on a patient's behalf: no PIN, and the patient
-//    gets the usual confirmation and reminders. They may pass a patientId.
+//    gets the usual confirmation and reminders. They may pass a patientId, or book outside clinic hours (afterHours).
 //  - Patients book for themselves with their details plus a 4-digit PIN (chosen the
 //    first time, required afterwards). Responses never include existing patient data.
 export async function POST(request: Request) {
@@ -65,7 +65,7 @@ export async function POST(request: Request) {
         : { kind: 'public', ip: clientIp(request), session: await getPatientSession(tenant) },
     )
 
-    if (isStaff) await audit(tenant, session!, 'appointment.book', `appointments/${result.appointment.id}`)
+    if (isStaff) await audit(tenant, session!, 'appointment.book', `appointments/${result.appointment.id}`, parsed.data.afterHours ? { afterHours: true } : undefined)
     // The patient just proved their PIN, so let them view/cancel for a while without re-entering it.
     if (result.pinSession) await startPatientSession(tenant, result.pinSession.phone, result.pinSession.pinVersion)
 

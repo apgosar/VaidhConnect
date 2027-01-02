@@ -21,7 +21,7 @@ import { POST as addScanRoute, GET as listScanRoute } from '@/app/api/appointmen
 import { DELETE as deleteScanRoute } from '@/app/api/appointments/[id]/rx-scans/[scanId]/route'
 import { cleanAdviceOptions, adviceOptionsOrDefault } from '@/lib/advice'
 import { DEFAULT_ADVICE } from '@/lib/constants'
-import { MAX_SCANS_PER_VISIT } from '@/lib/modules/rxScans'
+import { MAX_SCANS_PER_VISIT } from '@/lib/constants'
 import { PrescriptionDocument, type PrescriptionDocProps } from '@/lib/pdf/prescriptionDocument'
 import { rxToPayload, emptyRx, rxFromStored, rxSnapshot } from '@/lib/rxContent'
 

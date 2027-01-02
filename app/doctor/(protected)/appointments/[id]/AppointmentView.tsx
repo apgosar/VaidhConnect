@@ -12,7 +12,7 @@ import { toast } from '@/components/ui/Toaster'
 import { SkeletonForm } from '@/components/ui/Skeleton'
 import { ContactButtons } from '@/components/doctor/ContactButtons'
 import { WhatsAppWarningBadge } from '@/components/doctor/WhatsAppWarningBadge'
-import AppointmentHistoryList, { type HistoryAppointment } from '@/components/doctor/AppointmentHistoryList'
+import AppointmentHistoryList, { pastVisits, type HistoryAppointment } from '@/components/doctor/AppointmentHistoryList'
 import { WhatsAppIcon } from '@/components/ui/WhatsAppIcon'
 import { Alert } from '@/components/ui/Alert'
 import { formatDate, computeAge, durationLabel } from '@/lib/slots'
@@ -26,6 +26,7 @@ import { bookingVisitType } from '@/lib/rxSettings'
 import { useRxOptions } from '@/components/doctor/useRxOptions'
 import { VisitTypeChoice, VisitTypeIcon, visitTypeLabel } from '@/components/doctor/VisitType'
 import { emptyRx, rxFromStored, rxHasContent, rxSnapshot, rxToPayload, type RxContent } from '@/lib/rxContent'
+import { CopiedNotice, useCopyRx } from '@/components/doctor/useCopyRx'
 import { readFailure, networkFailureText } from '@/lib/clientErrors'
 import { LangText } from '@/components/ui/LangText'
 import { RescheduleDialog } from '@/components/booking/RescheduleDialog'
@@ -70,6 +71,8 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
   const [savedRx, setSavedRx] = useState('')
   const [rxBusy, setRxBusy] = useState<'save' | 'send' | null>(null)
   const [rxProblem, setRxProblem] = useState('')
+  // "Copy Rx" from the history
+  const copying = useCopyRx(rx, setRx)
   // Photos of a handwritten prescription. With any on the visit, the patient gets only the photos.
   const [photoCount, setPhotoCount] = useState(0)
   const [uploads, setUploads] = useState(0)
@@ -151,13 +154,7 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
       .then(r => r.json())
       .then(data => {
         if (cancelled) return
-        const now = new Date()
-        const past = ((data.appointments ?? []) as HistoryAppointment[]).filter(a => {
-          if (a.id === appt.id) return false
-          const start = a.startTime ? new Date(a.startTime) : null
-          return a.status === 'COMPLETED' || (start !== null && start <= now)
-        })
-        setHistoryAppts(past)
+        setHistoryAppts(pastVisits(data.appointments ?? [], appt.id))
       })
       .catch(err => console.error('Failed to fetch patient history:', err))
       .finally(() => {
@@ -210,6 +207,14 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
 
   const phoneOk = !!appt && /^\+\d{8,15}$/.test(appt.patient.phone)
 
+  const copyRx = async (past: HistoryAppointment) => {
+    setError('')
+    if (!await copying.copy(past)) return
+    setRxProblem(''); setShare({ state: 'idle' })
+    if (appt?.prescription) setRxEditing(true)
+    setActiveTab('prescription')
+  }
+
   /** Saves the form. Returns the prescription's id, or null after showing what went wrong. */
   const persist = async (): Promise<string | null> => {
     if (!appt) return null
@@ -247,6 +252,7 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
       }
       await fetchAppt(true)
       setRxEditing(false) // saved: back to the read-only view
+      copying.clear()
       if (!alsoSend) toast('Prescription saved')
     } catch {
       setRxProblem(networkFailureText())
@@ -398,8 +404,8 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
         )}
       </div>
 
-      {error && (
-        <Alert>{error}</Alert>
+      {(error || copying.error) && (
+        <Alert>{error || copying.error}</Alert>
       )}
 
       {/* Tabs */}
@@ -497,9 +503,11 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
               {appt.prescription && (
                 <div className="flex items-center justify-between gap-2 -mt-2">
                   <p className="text-sm text-slate-600">Editing the saved prescription.</p>
-                  <button type="button" onClick={() => { setRxEditing(false); fetchAppt(true) }} className="btn btn-ghost btn-sm" disabled={rxBusy !== null}>Cancel</button>
+                  <button type="button" onClick={() => { setRxEditing(false); copying.clear(); fetchAppt(true) }} className="btn btn-ghost btn-sm" disabled={rxBusy !== null}>Cancel</button>
                 </div>
               )}
+
+              <CopiedNotice copied={copying.copied} onUndo={copying.undo} />
 
               <PrescriptionFields
                 value={rx}
@@ -593,6 +601,8 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
             <AppointmentHistoryList
               appointments={historyAppts}
               canPrescribe={canPrescribe}
+              onCopyRx={canPrescribe ? copyRx : undefined}
+              copyingId={copying.copyingId}
               emptyMessage="No past appointments found for this patient."
             />
           )}

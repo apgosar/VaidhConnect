@@ -37,9 +37,13 @@ export function PrescriptionFields({ value, onChange, baseDate, remote = false, 
   const uid = useId()
   const { advice: adviceList, settings } = useRxOptions()
   // A field the clinic has since turned off still shows on a prescription that already has it filled in, so nothing is hidden.
-  const [had] = useState(() => ({
+  // Once filled in, here or by a copy from a past visit, it stays while the doctor edits it.
+  const filled = {
     vitals: !!cleanVitals(value.vitals), history: !!value.history, investigationsDone: !!value.investigationsDone, consultationType: !!value.consultationType,
-  }))
+  }
+  const [had, setHad] = useState(filled)
+  const fields = Object.keys(had) as (keyof typeof had)[]
+  if (fields.some(f => filled[f] && !had[f])) setHad({ vitals: had.vitals || filled.vitals, history: had.history || filled.history, investigationsDone: had.investigationsDone || filled.investigationsDone, consultationType: had.consultationType || filled.consultationType })
   const shows = (field: keyof typeof had) => had[field] || !!settings?.[field]
   // Once, when the clinic's options arrive (the choices are not on screen before that). The doctor can still change or clear it.
   useEffect(() => {

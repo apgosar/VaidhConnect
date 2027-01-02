@@ -3,6 +3,8 @@ import type { Tenant } from '@/lib/tenant/types'
 import type { Medicine } from '@/lib/constants'
 import { rxHasContent } from '@/lib/rxContent'
 import { savePrescription, type PrescriptionInput } from '@/lib/modules/prescriptions'
+import { addScan, type StoredScan } from '@/lib/modules/rxScans'
+import { deleteFile } from '@/lib/storage'
 import { dobFromAge, ymdInTz } from '@/lib/time'
 import type { Gender } from '@/lib/gender'
 import type { VitalsInput } from '@/lib/vitals'
@@ -33,6 +35,8 @@ export interface QuickConsultInput {
   adviceOther?: string | null
   notes?: string | null
   followUpDate?: string | null
+  /** Photos of a handwritten prescription, in page order. With any, the patient gets only the photos. */
+  photos?: { size: number; data: Buffer }[]
 }
 
 /**
@@ -43,7 +47,8 @@ export interface QuickConsultInput {
  */
 export async function createQuickConsult(tenant: Tenant, actorUid: string, input: QuickConsultInput, now = new Date()) {
   const db = tenantDb(tenant)
-  if (!rxHasContent(input)) throw new QuickConsultError(400, 'Add a medicine, some advice or a diagnosis')
+  const photos = input.photos ?? []
+  if (!rxHasContent(input) && photos.length === 0) throw new QuickConsultError(400, 'Add a medicine, some advice or a diagnosis')
 
   let patientId: string
   let patientCreated = false
@@ -119,10 +124,14 @@ export async function createQuickConsult(tenant: Tenant, actorUid: string, input
     followUpDate: input.followUpDate ?? null,
   }
   let prescription
+  const scans: StoredScan[] = []
   try {
+    // Before the prescription: saving it with photos on the visit is what marks it handwritten.
+    for (const photo of photos) scans.push(await addScan(tenant, apptRef.id, actorUid, photo))
     prescription = await savePrescription(tenant, rx)
   } catch (e) {
-    // Do not leave a visit with no prescription behind (e.g. a follow-up date the clinic rejects), nor a patient made only for it.
+    // Do not leave a visit with no prescription behind (e.g. a follow-up date the clinic rejects), nor its photos, nor a patient made only for it.
+    await Promise.all(scans.map(s => deleteFile(s.path).catch(() => {})))
     await apptRef.delete().catch(() => {})
     if (patientCreated) await db.col('patients').doc(patientId).delete().catch(() => {})
     throw e
