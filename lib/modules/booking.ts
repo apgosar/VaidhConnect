@@ -8,6 +8,7 @@ import { getDayAvailability } from './availability'
 import { isOpenRun } from '../slots'
 import { clinicPhones } from '../clinicPhones'
 import { patientPlansOf, planOf } from '../patientPlans'
+import { bookingVisitType, rxSettingsOrDefault } from '../rxSettings'
 import { notifyBooked, notifyCancelled, notifyRescheduled } from './notifications'
 import { patientRescheduleAllowance } from '../reschedulePolicy'
 import { getAccess, sessionOwnsAppointment, setInitialPin, verifyPin, PinError, type PatientSession } from './patientAccess'
@@ -79,8 +80,8 @@ async function resolvePatient(db: TenantDb, details: PatientDetails, actor: Acto
 export async function bookAppointment(tenant: Tenant, input: BookingInput, actor: Actor) {
   // Picking an existing patient by id is a staff-only power. Reject it before
   // anything else so a public caller can never reach record lookups.
-  // The same goes for marking someone as a plan patient.
-  if ((input.patientId || input.planId !== undefined) && actor.kind !== 'staff') throw new BookingError(403, 'Not allowed')
+  // The same goes for marking someone as a plan patient and for choosing the visit type.
+  if ((input.patientId || input.planId !== undefined || input.consultationType !== undefined) && actor.kind !== 'staff') throw new BookingError(403, 'Not allowed')
 
   const db = tenantDb(tenant)
   const doctor = await loadDoctor(db)
@@ -159,6 +160,7 @@ export async function bookAppointment(tenant: Tenant, input: BookingInput, actor
     endTime: end,
     status: 'BOOKED',
     chiefComplaint: input.chiefComplaint || null,
+    consultationType: input.consultationType || bookingVisitType(rxSettingsOrDefault(doctor.rxSettings)) || null,
     // Reminder flags by lead time: skip the 24h reminder if booked <24h out,
     // and the 1h cron if booked <1h out (that one is sent immediately).
     reminderSent24h: diffHours < 24,

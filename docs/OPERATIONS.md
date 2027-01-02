@@ -88,10 +88,11 @@ can see or change:
 ## Visits: length, completion, calendar
 - **Saving a prescription marks a booked visit as done** (`savePrescription`), so the doctor does not also tap Done. A cancelled visit is left alone. The **Done** button is still there for a visit with no prescription.
 - **Longer visits:** when clinic staff book (New Appointment), after choosing a time they can lengthen the visit with **+** and **-**, one slot at a time (up to 8 slots). Every slot it spans must be free, so the length stops where the free time stops; the server checks this again (`isOpenRun` in `lib/slots.ts`). Patients always book a single slot. A longer visit keeps its length when it is rescheduled, and needs all of its new slots free. The lock for double-booking is still taken on the first slot; the overlap check covers the rest.
+- **Visit type:** a booking is **At clinic** unless staff choose otherwise (optional, in New Appointment, or under **Edit** on a booked visit). Patients are not asked. The choices are the clinic's consultation types (Settings → Prescriptions), and the choice is already filled in on the prescription. If the clinic turned that field off, nothing is asked or stored. The dashboard and calendar show a symbol before the name: building (clinic), house (home visit), video camera (phone / video), stethoscope (the clinic's other types). Older bookings with no type show as At clinic; Insights still counts those as Not recorded.
 - **Full Calendar** shows past visits too (cancelled ones stay hidden) and can go back to any earlier week. Each visit shows its length.
 - **The doctor's morning summary** lists only the visits still ahead at the moment it is sent (one in progress counts), and the count matches. If every visit of the day is already over it says so.
 
-- **Edit** (replaces the old Reschedule button on a booked visit) offers **Reschedule** and **Cancel appointment**. Cancelling asks once more inside the dialog, frees the time and tells the patient on WhatsApp (the existing cancellation message). Only booked visits can be edited.
+- **Edit** (replaces the old Reschedule button on a booked visit) offers the **visit type**, **Reschedule** and **Cancel appointment**. Cancelling asks once more inside the dialog, frees the time and tells the patient on WhatsApp (the existing cancellation message). Only booked visits can be edited.
 - On the Prescription tab the **handwritten prescription** buttons (Take photo / From gallery) are at the very top of the tab.
 
 ## Patient plans

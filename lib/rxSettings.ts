@@ -48,6 +48,10 @@ export function cleanRxSettings(input: unknown): RxSettings | string {
   return { ...settings, consultationTypes: types }
 }
 
+/** What a booked visit starts as: the clinic's own "at clinic" option. Undefined when it has none or does not use the field. */
+export const bookingVisitType = (s: RxSettings): string | undefined =>
+  s.consultationType ? s.consultationTypes.find(t => /clinic/i.test(t)) : undefined
+
 /** What to call the kind of visit: what the doctor chose, else "Phone / video" for a quick prescription, else nothing. */
 export const consultationLabel = (v: { consultationType?: string | null; visitType?: string | null }): string =>
   v.consultationType || (v.visitType === 'TELECONSULTATION' ? 'Phone / video' : '')

@@ -22,7 +22,9 @@ import { PrescriptionFields } from '@/components/doctor/PrescriptionFields'
 import { SaveShareBar, type ShareState } from '@/components/doctor/SaveShareBar'
 import { HandwrittenRx } from '@/components/doctor/HandwrittenRx'
 import { PAYMENT_MODES } from '@/lib/constants'
-import { consultationLabel } from '@/lib/rxSettings'
+import { bookingVisitType } from '@/lib/rxSettings'
+import { useRxOptions } from '@/components/doctor/useRxOptions'
+import { VisitTypeChoice, VisitTypeIcon, visitTypeLabel } from '@/components/doctor/VisitType'
 import { emptyRx, rxFromStored, rxHasContent, rxSnapshot, rxToPayload, type RxContent } from '@/lib/rxContent'
 import { readFailure, networkFailureText } from '@/lib/clientErrors'
 import { LangText } from '@/components/ui/LangText'
@@ -196,6 +198,16 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
     }
   }
 
+  const { settings } = useRxOptions()
+  // Only this is changed on screen, so a prescription that is being written is not reloaded.
+  const changeVisitType = async (consultationType: string) => {
+    setEditing(false)
+    if (!await write(`/api/appointments/${id}`, 'PATCH', { consultationType }, 'Could not change the visit type.')) return
+    setAppt(prev => prev && { ...prev, consultationType })
+    setRx(prev => ({ ...prev, consultationType }))
+    toast('Visit type changed')
+  }
+
   const phoneOk = !!appt && /^\+\d{8,15}$/.test(appt.patient.phone)
 
   /** Saves the form. Returns the prescription's id, or null after showing what went wrong. */
@@ -314,7 +326,7 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
           </button>
         }
         actions={<>
-          {consultationLabel(appt) && <span className="badge badge-blue">{consultationLabel(appt)}</span>}
+          <span className="badge badge-blue gap-1"><VisitTypeIcon visit={appt} size={12} decorative />{visitTypeLabel(appt)}</span>
           <span className={`badge ${
             appt.status === 'BOOKED' ? 'badge-blue' :
             appt.status === 'COMPLETED' ? 'badge-green' : 'badge-red'
@@ -357,7 +369,15 @@ export default function AppointmentView({ canPrescribe }: { canPrescribe: boolea
         onClose={() => setEditing(false)}
         onReschedule={() => { setEditing(false); setRescheduling(true) }}
         onCancelled={() => { setEditing(false); toast('Appointment cancelled'); fetchAppt(true) }}
-      />
+      >
+        {/* Until the prescription exists; after that it is one of the prescription's own fields. */}
+        {!appt.prescription && settings?.consultationType && (
+          <div className="space-y-1.5 pb-2">
+            <p id="visit-type" className="text-sm font-medium text-slate-800">Visit type</p>
+            <VisitTypeChoice options={settings.consultationTypes} value={appt.consultationType || bookingVisitType(settings) || ''} onChange={changeVisitType} labelledBy="visit-type" />
+          </div>
+        )}
+      </EditVisitDialog>
 
       {rescheduling && (
         <RescheduleDialog

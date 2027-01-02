@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { isValidYmd } from './time'
 import { GENDERS } from './gender'
+import { MAX_CONSULTATION_TYPE_LENGTH } from './rxSettings'
 
 /** E.164-style phone: strips spaces/dashes/brackets; a bare 10-digit number is treated as Indian. */
 export function normalizePhone(raw: string): string {
@@ -40,6 +41,8 @@ export const bookingSchema = z.object({
   startTime: z.string().datetime(),
   endTime: z.string().datetime(),
   chiefComplaint: trimmed(500).optional(),
+  /** Staff-only: at clinic, home visit and so on. Left out, the visit is at the clinic. */
+  consultationType: trimmed(MAX_CONSULTATION_TYPE_LENGTH).optional(),
   // 4-digit PIN: sets one the first time, or proves identity on a number that already has one.
   pin: z.string().regex(/^\d{4}$/, 'PIN must be exactly 4 digits').optional(),
 }).refine(b => !!b.patient !== !!b.patientId, 'Provide either patient details or a patientId')

@@ -64,6 +64,18 @@ describe('the dashboard', () => {
     expect(screen.getByRole('link', { name: 'Completed: 1' })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Next 7 days: 1' })).toBeTruthy()
   })
+  it('shows the type of every visit, with its symbol before the name', async () => {
+    h.visits = [
+      { ...h.visits[0], visitType: 'TELECONSULTATION' },
+      { ...h.visits[2], consultationType: 'Home visit' },
+      h.visits[3], // booked before the type was recorded: at the clinic
+    ]
+    const { container } = await page()
+    const rows = [...container.querySelectorAll('.timeline-row p.min-w-0')]
+    expect(rows.map(r => r.querySelector('[role="img"]')!.getAttribute('aria-label'))).toEqual(['Phone / video', 'Home visit'])
+    expect(screen.getByRole('region', { name: /Next patient, 1:00 PM · 15 min · Home visit/ })).toBeTruthy()
+    expect(within(container.querySelector('#upcoming') as HTMLElement).getByText(/At clinic/)).toBeTruthy()
+  })
   it('offers the front desk the payment instead', async () => {
     h.role = 'STAFF'
     await page()
